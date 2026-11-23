@@ -120,8 +120,12 @@ export class AgendaStore {
     await Promise.all([this.bookings.load(), this.schedule.load()]);
   }
 
-  async confirm(id: number): Promise<void> {
-    await this.api.put(`/bookings/${id}/confirm`);
+  /** `finalPriceCents`: the final price of a variable service (V137), required «on accept». */
+  async confirm(id: number, finalPriceCents?: number): Promise<void> {
+    await this.api.put(
+      `/bookings/${id}/confirm`,
+      finalPriceCents == null ? undefined : { finalPriceCents },
+    );
     await this.bookings.reload();
   }
 
@@ -132,6 +136,25 @@ export class AgendaStore {
 
   async markNoShow(id: number): Promise<void> {
     await this.api.put(`/bookings/${id}/no-show`);
+    await this.bookings.reload();
+  }
+
+  /**
+   * Asks the customer for a time change (V135): a given time (NEW_TIME, with
+   * `startDateTime`) or to pick one (PICK_NEW_TIME). The appointment does NOT
+   * move until the customer answers.
+   */
+  async proposeChange(
+    id: number,
+    request: { kind: 'NEW_TIME' | 'PICK_NEW_TIME'; startDateTime?: string; workerId?: number | null; message?: string },
+  ): Promise<void> {
+    await this.api.post(`/bookings/${id}/change-proposal`, request);
+    await this.bookings.reload();
+  }
+
+  /** Withdraws the time change asked for. The appointment doesn't change. */
+  async withdrawChange(id: number): Promise<void> {
+    await this.api.delete(`/bookings/${id}/change-proposal`);
     await this.bookings.reload();
   }
 
@@ -170,6 +193,16 @@ export class AgendaStore {
     return this.api.delete<CollectStatus>(`/businesses/me/bookings/${id}/settle-offline`);
   }
 
+  /** Sets or corrects the final price of a variable-price appointment (V137). */
+  async setFinalPrice(id: number, finalPriceCents: number): Promise<CollectStatus> {
+    const status = await this.api.put<CollectStatus>(
+      `/businesses/me/bookings/${id}/final-price`,
+      { finalPriceCents },
+    );
+    await this.bookings.reload();
+    return status;
+  }
+
   // ----- dar cita ----------------------------------------------------------
 
   /**
@@ -178,10 +211,17 @@ export class AgendaStore {
    * its own here would offer times the booking then rejects. No `workerId`
    * means «anyone»: each slot says who can take it.
    */
-  availability(serviceId: number, day: Date, workerId: number | null): Promise<AvailabilityResponse> {
+  availability(
+    serviceId: number,
+    day: Date,
+    workerId: number | null,
+    excludeBookingId: number | null = null,
+  ): Promise<AvailabilityResponse> {
     return this.api.get<AvailabilityResponse>(`/services/${serviceId}/availability`, {
       date: dayKey(day),
       workerId,
+      // The appointment being moved (V135): its own slot comes back free.
+      excludeBookingId,
     });
   }
 

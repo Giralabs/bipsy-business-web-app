@@ -13,8 +13,16 @@ import { FormsModule } from '@angular/forms';
 import { ATTACHMENT_ACCEPT, InboxStore, ThreadMessage } from '../core/data/inbox.store';
 import { ago, fromInstant, hhmm, isSameDay, relativeDay, shortDate, toDate, toIso } from '../core/util/dates';
 import { PnAvatarComponent, PnEmptyComponent, PnErrorComponent } from '../ui/controls';
+import { PnDialogComponent } from '../ui/dialog.component';
+import { PnDateComponent } from '../ui/date.component';
+import { ServicesStore } from '../core/data/services.store';
+import { AgendaStore } from '../core/data/agenda.store';
+import { AvailabilitySlot, ChatServiceContext } from '../core/api/models';
+import { addDays, dayKey } from '../core/util/dates';
+import { duration as durationText, money } from '../core/util/format';
 import { ToastService } from '../ui/toast.service';
 import { ChatAttachments } from './chat-attachments';
+import { euroRange } from '../agenda/final-price';
 
 /** The image being looked at full size. */
 interface Viewing {
@@ -34,7 +42,7 @@ interface Viewing {
 @Component({
   selector: 'app-panel-mensajes',
   standalone: true,
-  imports: [FormsModule, PnAvatarComponent, PnEmptyComponent, PnErrorComponent],
+  imports: [FormsModule, PnAvatarComponent, PnEmptyComponent, PnErrorComponent, PnDialogComponent, PnDateComponent],
   providers: [ChatAttachments],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mensajes.component.html',
@@ -55,6 +63,111 @@ export class MensajesComponent {
 
   draft = '';
   readonly dragging = signal(false);
+
+  // ----- WHAT THE BUSINESS SENDS BESIDES TEXT (V136) ------------------------
+  //
+  // Recommend a service —the customer gets a card with «Reservar»— or propose
+  // an appointment —the slot stays held while they decide, 24 h or until 2 h
+  // before—. Mostly for whoever writes from the profile without a booking.
+
+  readonly services = inject(ServicesStore);
+  private readonly agenda = inject(AgendaStore);
+  readonly composing = signal<null | 'recommend' | 'propose'>(null);
+  readonly sendingCard = signal(false);
+  readonly cardError = signal<string | null>(null);
+  proposeServiceId: number | null = null;
+  proposeDay = '';
+  readonly proposeSlots = signal<AvailabilitySlot[]>([]);
+  readonly proposeSlotsState = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+  readonly proposeSlot = signal<AvailabilitySlot | null>(null);
+  proposeNote = '';
+  readonly minProposeDay = dayKey(new Date());
+  readonly maxProposeDay = dayKey(addDays(new Date(), 365));
+
+  /** «25,00 € · 30 min». */
+  serviceDetail(service: ChatServiceContext): string {
+    return [
+      service.priceCents == null
+        ? null
+        : service.priceMaxCents != null
+          ? euroRange(service.priceCents, service.priceMaxCents)
+          : money(service.priceCents),
+      service.durationMinutes != null ? durationText(service.durationMinutes) : null,
+    ].filter(Boolean).join(' · ');
+  }
+
+  openComposer(kind: 'recommend' | 'propose'): void {
+    void this.services.load();
+    this.cardError.set(null);
+    this.proposeServiceId = null;
+    this.proposeDay = '';
+    this.proposeNote = '';
+    this.proposeSlot.set(null);
+    this.proposeSlots.set([]);
+    this.proposeSlotsState.set('idle');
+    this.composing.set(kind);
+  }
+
+  async recommend(serviceId: number): Promise<void> {
+    if (this.sendingCard()) return;
+    this.sendingCard.set(true);
+    const reason = await this.inbox.recommendService(serviceId);
+    this.sendingCard.set(false);
+    if (reason) {
+      this.cardError.set(reason);
+    } else {
+      this.composing.set(null);
+    }
+  }
+
+  async setProposeService(id: number): Promise<void> {
+    this.proposeServiceId = id;
+    await this.loadProposeSlots();
+  }
+
+  async setProposeDay(day: string): Promise<void> {
+    this.proposeDay = day;
+    await this.loadProposeSlots();
+  }
+
+  private async loadProposeSlots(): Promise<void> {
+    this.proposeSlot.set(null);
+    const service = this.proposeServiceId;
+    const day = this.proposeDay;
+    if (!service || !day) return;
+    this.proposeSlotsState.set('loading');
+    try {
+      const response = await this.agenda.availability(service, new Date(`${day}T00:00:00`), null);
+      if (this.proposeDay !== day || this.proposeServiceId !== service) return;
+      this.proposeSlots.set(response.slots.filter((s) => s.available)
+        .map((s) => ({ ...s, start: s.start.slice(0, 5) })));
+      this.proposeSlotsState.set('ready');
+    } catch {
+      this.proposeSlotsState.set('failed');
+    }
+  }
+
+  async propose(): Promise<void> {
+    const slot = this.proposeSlot();
+    if (!this.proposeServiceId || !this.proposeDay || !slot || this.sendingCard()) return;
+    this.sendingCard.set(true);
+    const reason = await this.inbox.proposeBooking({
+      serviceId: this.proposeServiceId,
+      // With «anyone», the first one free at that time: the server needs one
+      // as soon as there is somebody to choose.
+      workerId: slot.availableWorkerIds?.[0] ?? null,
+      startDateTime: `${this.proposeDay}T${slot.start}:00`,
+      note: this.proposeNote,
+    });
+    this.sendingCard.set(false);
+    if (reason) {
+      this.cardError.set(reason);
+    } else {
+      this.composing.set(null);
+      // The agenda gains an appointment waiting for the customer.
+      if (this.agenda.bookings.isLoaded) void this.agenda.bookings.reload();
+    }
+  }
   readonly viewing = signal<Viewing | null>(null);
 
   constructor() {

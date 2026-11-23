@@ -65,6 +65,11 @@ export class ServicesStore {
       // caller that does not know about them leaves both as they were.
       serviceMode: payload.serviceMode ?? undefined,
       homeSurchargeCents: payload.homeSurchargeCents ?? undefined,
+      // V137: absent = «leave it», which is what an old client sends. The form
+      // always sends it, or a range could never go back to a fixed price.
+      priceType: payload.priceType ?? undefined,
+      priceMax: payload.priceMax ?? undefined,
+      variablePriceMoment: payload.variablePriceMoment ?? undefined,
     });
     if (workerIds) {
       const before = new Set(this.byId(id)?.workerIds ?? []);

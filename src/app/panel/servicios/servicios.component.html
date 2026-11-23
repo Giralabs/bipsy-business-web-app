@@ -59,7 +59,7 @@
             <span class="sv-row__text">
               <span class="sv-row__name">{{ service.name }}</span>
               <span class="sv-row__meta">
-                <span class="pn-tabular">{{ price(service.price) }}</span>
+                <span class="pn-tabular">{{ servicePrice(service) }}</span>
                 · {{ durationText(service.duration) }}
                 ·
                 <span [class.sv-row__nostaff]="service.workerIds.length === 0">{{ workersOf(service) }}</span>
@@ -114,10 +114,18 @@
       <p class="pn-fg__head">Precio y duración</p>
       <div class="pn-fg__body">
         <label class="pn-fg__row">
-          <span class="pn-fg__label">Precio (€)</span>
+          <span class="pn-fg__label">{{ form.variable ? 'Desde (€)' : 'Precio (€)' }}</span>
           <pn-number look="row" name="price" label="Precio en euros" [min]="0" [step]="0.5" placeholder="0" unit="€"
                      [optional]="true" [(ngModel)]="form.price" />
         </label>
+        @if (form.variable) {
+          <label class="pn-fg__row" [class.sv-row--invalid]="!!priceError()">
+            <span class="pn-fg__label">Hasta (€)</span>
+            <pn-number look="row" name="priceMax" label="Precio máximo en euros" [min]="0" [step]="0.5" placeholder="0"
+                       unit="€" [optional]="true" [invalid]="!!priceError()"
+                       [(ngModel)]="form.priceMax" (ngModelChange)="priceError.set(null)" />
+          </label>
+        }
         <div class="pn-fg__row">
           <span class="pn-fg__label">Duración</span>
           <div class="sv-stepper">
@@ -132,6 +140,41 @@
         </div>
       </div>
       <p class="pn-fg__foot">Va de {{ step() }} en {{ step() }} minutos, como tus horas de reserva.</p>
+    </div>
+    @if (priceError(); as text) {
+      <p class="pn-field__error sv-error" role="alert">{{ text }}</p>
+    }
+
+    <!-- Precio variable (V137): «de 20 a 35 €». Lo mismo que la app
+         (`VariablePriceSection`): el precio de arriba pasa a ser el mínimo. -->
+    <div class="pn-fg">
+      <p class="pn-fg__head">Precio variable</p>
+      <div class="pn-fg__body">
+        <div class="pn-row">
+          <span class="pn-row__main">
+            <span class="pn-row__title">Precio variable</span>
+            <span class="pn-row__sub">
+              {{ form.variable
+                ? 'El precio de arriba es el mínimo. El final lo pones tú, sin pasar del máximo.'
+                : 'Pon un mínimo y un máximo cuando el precio dependa de lo que haya que hacer.' }}
+            </span>
+          </span>
+          <pn-switch [checked]="form.variable" label="Precio variable" (toggle)="form.variable = $event" />
+        </div>
+        @if (form.variable) {
+          @for (moment of priceMoments; track moment.id) {
+            <button type="button" class="pn-fg__choice" role="radio" [attr.aria-checked]="form.priceMoment === moment.id"
+                    (click)="form.priceMoment = moment.id">
+              <span class="material-symbols-rounded">{{ moment.icon }}</span>
+              <span class="pn-fg__choice-main">
+                <span class="pn-fg__choice-title">{{ moment.title }}</span>
+                <span class="pn-fg__choice-sub">{{ moment.sub }}</span>
+              </span>
+              <span class="material-symbols-rounded pn-fg__tick">check</span>
+            </button>
+          }
+        }
+      </div>
     </div>
 
     <!-- Dónde se presta ESTE servicio (`_PlaceField`). En la app es una hoja

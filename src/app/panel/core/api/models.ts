@@ -270,6 +270,11 @@ export interface BookingResponse {
   notes: string | null;
   cancelReason: string | null;
   priceCents: number | null;
+  /**
+   * The range of a variable-price appointment (V137), or null/absent if fixed.
+   * While `pending`, `priceCents` is the minimum, not what gets charged.
+   */
+  variablePrice?: VariablePriceView | null;
   prepaidCents: number;
   /**
    * The business stamped it as collected OUTSIDE Bipsy (cash, its own reader).
@@ -300,6 +305,27 @@ export interface BookingResponse {
    * done with — charging, chat, bans, no-show.
    */
   attendeeName?: string | null;
+  /**
+   * The time change the business asked for and the customer hasn't answered
+   * yet, or null (V135). The appointment keeps its time meanwhile.
+   */
+  changeProposal?: ChangeProposalView | null;
+}
+
+/**
+ * `ChangeProposalView` (V135): a time change the business asked for. NEW_TIME
+ * proposes a time; PICK_NEW_TIME asks the customer to choose one.
+ */
+export interface ChangeProposalView {
+  kind: 'NEW_TIME' | 'PICK_NEW_TIME';
+  /** Local ISO without zone. Null for PICK_NEW_TIME. */
+  proposedStart?: string | null;
+  proposedEnd?: string | null;
+  proposedWorkerId?: number | null;
+  proposedWorkerName?: string | null;
+  /** Instant with Z. */
+  expiresAt: string;
+  message?: string | null;
 }
 
 /**
@@ -374,6 +400,18 @@ export interface PaymentRequest {
  * because the panel decides nothing: what is painted on the greyed-out option
  * comes from here. The `canCollectInPerson` pair of the DTO is Tap to Pay: unused.
  */
+/** `VariablePriceView` (V137): the range an appointment froze when booked. */
+export interface VariablePriceView {
+  minCents: number;
+  maxCents: number;
+  /** The business has not set the final price yet. */
+  pending: boolean;
+  moment?: VariablePriceMoment | null;
+}
+
+/** When a variable-price service gets its final price (V137). */
+export type VariablePriceMoment = 'ON_ACCEPT' | 'ON_ARRIVAL';
+
 export interface CollectStatus {
   bookingId: number;
   amountCents: number;
@@ -386,6 +424,12 @@ export interface CollectStatus {
   canRequest: boolean;
   reason?: string | null;
   request?: PaymentRequest | null;
+  /** V137: with `pricePending` the final price comes first; `amountCents` is the minimum. */
+  pricePending?: boolean;
+  priceMinCents?: number | null;
+  priceMaxCents?: number | null;
+  /** The price can be set or corrected now: nothing collected yet. */
+  canSetPrice?: boolean;
 }
 
 // ----- SERVICES ----------------------------------------------------------
@@ -435,6 +479,13 @@ export interface ServiceResponse {
   serviceModeIntent?: ServiceMode;
   /** Extra charged for going to the customer's home, in cents. Already 0 if it does not travel. */
   homeSurchargeCents?: number;
+  /**
+   * V137. With `VARIABLE`, `price` is the minimum and `priceMax` the maximum.
+   * Absent on an older backend: everything is a fixed price there.
+   */
+  priceType?: 'FIXED' | 'VARIABLE';
+  priceMax?: number | null;
+  variablePriceMoment?: VariablePriceMoment | null;
 }
 
 export interface ServicePayload {
@@ -449,6 +500,10 @@ export interface ServicePayload {
   serviceMode?: ServiceMode | null;
   /** Cents; 0 = no surcharge. On update, absent = leave it. */
   homeSurchargeCents?: number | null;
+  /** V137. Always sent from the form: absent would mean «leave it» and a range could never go back to fixed. */
+  priceType?: 'FIXED' | 'VARIABLE';
+  priceMax?: number | null;
+  variablePriceMoment?: VariablePriceMoment | null;
 }
 
 // ----- SCHEDULE ----------------------------------------------------------
@@ -670,7 +725,8 @@ export interface ReviewResponse {
 // ----- CHAT --------------------------------------------------------------
 
 export type ChatSide = 'CUSTOMER' | 'BUSINESS' | 'SYSTEM';
-export type ChatMessageKind = 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM';
+/** SERVICE and BOOKING_PROPOSAL are sent by the business from the thread (V136). */
+export type ChatMessageKind = 'TEXT' | 'IMAGE' | 'FILE' | 'SYSTEM' | 'SERVICE' | 'BOOKING_PROPOSAL';
 
 export interface ChatAttachment {
   filename: string;
@@ -685,6 +741,20 @@ export interface ChatBookingContext {
   serviceName: string;
   startDateTime: string;
   status: BookingStatus;
+  /** Until when the customer can accept it, while it waits for them (V136). Instant. */
+  confirmExpiresAt?: string | null;
+}
+
+/** The service recommended in a SERVICE message (V136). */
+export interface ChatServiceContext {
+  id: number;
+  name: string;
+  priceCents: number | null;
+  /** V137: the maximum of a variable price; `priceCents` is then the minimum. */
+  priceMaxCents?: number | null;
+  durationMinutes: number | null;
+  imageUrl: string | null;
+  active: boolean;
 }
 
 /**
@@ -701,6 +771,8 @@ export interface ChatMessage {
   senderName: string | null;
   attachment: ChatAttachment | null;
   booking: ChatBookingContext | null;
+  /** The recommended service, in a SERVICE message (V136). */
+  service?: ChatServiceContext | null;
   clientMessageId: string | null;
   createdAt: string;
 }
@@ -881,12 +953,18 @@ export interface PaymentRefund {
  * `ClosureResponse` (`/businesses/me/closures`): days the shop does not open,
  * both inclusive. Creating one CANCELS the appointments inside, for every
  * professional; `GET …/affected?startDate&endDate` lists them beforehand.
+ *
+ * Since V133 a one-day closure can cover only some hours: `startTime` and
+ * `endTime` («17:00:00» from the server), both or neither. Neither is the whole
+ * day, which is all a closure was before.
  */
 export interface Closure {
   id: number;
   startDate: string;
   endDate: string;
   reason: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
 /** `TimeOffResponse`: a self-approved block of whole days — the owner's own days off. */

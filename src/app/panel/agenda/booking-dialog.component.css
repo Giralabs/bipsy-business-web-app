@@ -58,3 +58,13 @@
 .bk-contact .pn-btn { text-decoration: none; }
 
 .bk-empty { padding: 14px 16px; font-size: 0.875rem; color: var(--clr-text-3); }
+
+/* Time change the business asks for (V135). */
+.bk-change { margin-bottom: 16px; }
+.bk-change .pn-btn--text { margin-top: 4px; padding-left: 0; }
+.bk-slots-wrap { padding: 12px 16px; }
+.bk-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.bk-slot { justify-content: center; padding: 8px 0; border-radius: 9px; }
+.bk-slots__wait { height: 88px; border-radius: 10px; }
+.bk-slots__msg { font-size: 0.875rem; color: var(--clr-text-2); line-height: 1.5; }
+.bk-change-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

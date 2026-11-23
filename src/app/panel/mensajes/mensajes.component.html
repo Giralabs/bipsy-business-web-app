@@ -129,6 +129,16 @@
                         </span>
                       </div>
                     }
+                    @if (message.service; as service) {
+                      <!-- A service recommended from here (V136). -->
+                      <div class="ms-booking">
+                        <span class="material-symbols-rounded" aria-hidden="true">content_cut</span>
+                        <span>
+                          <strong>{{ service.name }}</strong>
+                          <span class="ms-booking__when">{{ serviceDetail(service) }}</span>
+                        </span>
+                      </div>
+                    }
                     @if (message.body) {
                       <p class="ms-bubble__text">{{ message.body }}</p>
                     }
@@ -173,6 +183,14 @@
                     (click)="pick()">
               <span class="material-symbols-rounded">attach_file</span>
             </button>
+            <button type="button" class="pn-icon-btn pn-icon-btn--ghost" aria-label="Recomendar un servicio"
+                    title="Recomendar un servicio" (click)="openComposer('recommend')">
+              <span class="material-symbols-rounded">content_cut</span>
+            </button>
+            <button type="button" class="pn-icon-btn pn-icon-btn--ghost" aria-label="Proponer una cita"
+                    title="Proponer una cita" (click)="openComposer('propose')">
+              <span class="material-symbols-rounded">event_available</span>
+            </button>
             <textarea class="pn-textarea ms-composer__input" rows="1" name="draft" maxlength="4000"
                       placeholder="Escribe un mensaje" [(ngModel)]="draft"
                       (keydown)="onKey($event)" (paste)="onPaste($event)"></textarea>
@@ -183,7 +201,8 @@
           </footer>
         } @else {
           <p class="ms-closed">
-            Esta conversación está cerrada. Solo puedes escribir a clientes con una cita activa o reciente.
+            Esta conversación está cerrada. Puedes escribir a clientes con una cita activa o reciente,
+            o que te hayan escrito en los últimos 30 días.
           </p>
         }
 
@@ -216,3 +235,90 @@
     </div>
   }
 </main>
+
+@if (composing() === 'recommend') {
+  <pn-dialog title="Recomendar un servicio" (closed)="composing.set(null)">
+    <p class="pn-dim ms-card-intro">Le llega como tarjeta con un botón para reservarlo.</p>
+    <div class="pn-fg">
+      <div class="pn-fg__body">
+        @for (service of services.active(); track service.id) {
+          <button type="button" class="pn-row" [disabled]="sendingCard()" (click)="recommend(service.id)">
+            <span class="material-symbols-rounded pn-row__icon">content_cut</span>
+            <span class="pn-row__main">
+              <span class="pn-row__title">{{ service.name }}</span>
+            </span>
+            <span class="material-symbols-rounded pn-row__chev">send</span>
+          </button>
+        } @empty {
+          <p class="ms-card-empty">No tienes servicios activos que recomendar.</p>
+        }
+      </div>
+    </div>
+    @if (cardError(); as text) {
+      <p class="pn-field__error" role="alert">{{ text }}</p>
+    }
+  </pn-dialog>
+}
+
+@if (composing() === 'propose') {
+  <pn-dialog title="Proponer una cita" (closed)="composing.set(null)">
+    <p class="pn-dim ms-card-intro">
+      La hora queda reservada mientras decide: 24 horas, o hasta 2 horas antes de la cita.
+      Si no contesta, se libera sola.
+    </p>
+    <div class="pn-fg">
+      <div class="pn-fg__body">
+        <label class="pn-fg__row">
+          <span class="pn-fg__label">Servicio</span>
+          <select class="pn-fg__input" name="proposeService" [ngModel]="proposeServiceId"
+                  (ngModelChange)="setProposeService(+$event)">
+            <option [ngValue]="null" disabled>Elegir</option>
+            @for (service of services.active(); track service.id) {
+              <option [ngValue]="service.id">{{ service.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="pn-fg__row">
+          <span class="pn-fg__label">Día</span>
+          <pn-date look="row" name="proposeDay" [min]="minProposeDay" [max]="maxProposeDay"
+                   [ngModel]="proposeDay" (ngModelChange)="setProposeDay($event)" />
+        </label>
+        @if (proposeServiceId && proposeDay) {
+          <div class="ms-slots-wrap">
+            @switch (proposeSlotsState()) {
+              @case ('loading') { <div class="pn-skeleton ms-slots__wait"></div> }
+              @case ('failed') { <p class="ms-card-empty">No se han podido cargar los huecos</p> }
+              @case ('ready') {
+                <div class="ms-slots">
+                  @for (item of proposeSlots(); track item.start) {
+                    <button type="button" class="pn-chip ms-slot pn-tabular" [disabled]="sendingCard()"
+                            [attr.aria-pressed]="proposeSlot()?.start === item.start" (click)="proposeSlot.set(item)">
+                      {{ item.start }}
+                    </button>
+                  } @empty {
+                    <p class="ms-card-empty">Ese día no queda ningún hueco libre. Prueba con otro.</p>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+        <label class="pn-fg__row">
+          <span class="pn-fg__label">Mensaje (opcional)</span>
+          <input class="pn-fg__input" name="proposeNote" maxlength="500" [(ngModel)]="proposeNote" />
+        </label>
+      </div>
+    </div>
+    @if (cardError(); as text) {
+      <p class="pn-field__error" role="alert">{{ text }}</p>
+    }
+    <ng-container dialogActions>
+      <button type="button" class="pn-btn pn-btn--secondary" [disabled]="sendingCard()" (click)="composing.set(null)">
+        Cancelar
+      </button>
+      <button type="button" class="pn-btn pn-btn--primary" [disabled]="sendingCard() || !proposeSlot()" (click)="propose()">
+        Enviar propuesta
+      </button>
+    </ng-container>
+  </pn-dialog>
+}

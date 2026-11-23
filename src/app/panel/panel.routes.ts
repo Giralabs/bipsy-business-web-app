@@ -180,7 +180,7 @@ export const panelRoutes: Routes = [
       },
       {
         path: 'ajustes/cierres',
-        title: 'Días de cierre · Bipsy Business',
+        title: 'Cierre · Bipsy Business',
         loadComponent: () => import('./ajustes/cierres.component').then((m) => m.CierresComponent),
       },
       // «Mis ausencias» of the owner is gone, as in the app: closing days took

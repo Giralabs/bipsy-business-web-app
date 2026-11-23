@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
-import { BookingResponse, CollectStatus } from '../core/api/models';
+import { FormsModule } from '@angular/forms';
+import { AvailabilitySlot, BookingResponse, CollectStatus } from '../core/api/models';
+import { PnDateComponent } from '../ui/date.component';
+import { message } from '../core/data/resource';
 import {
   STATE_LOOK,
   addressLine,
@@ -16,7 +19,7 @@ import {
   stateOf,
   whoAttends,
 } from '../core/agenda/booking-state';
-import { hhmm, longDateTime, toDate } from '../core/util/dates';
+import { addDays, dayKey, hhmm, longDateTime, toDate } from '../core/util/dates';
 import { duration as durationText, money } from '../core/util/format';
 import { AgendaStore } from '../core/data/agenda.store';
 import { AuthService } from '../core/auth/auth.service';
@@ -24,6 +27,7 @@ import { TeamStore } from '../core/data/team.store';
 import { CollectBookingDialogComponent } from './collect-booking-dialog.component';
 import { PnDialogComponent } from '../ui/dialog.component';
 import { ConfirmService } from '../ui/confirm.service';
+import { askFinalPrice, bookingPriceLabel, needsPriceToConfirm } from './final-price';
 import { ToastService } from '../ui/toast.service';
 
 /**
@@ -45,7 +49,7 @@ import { ToastService } from '../ui/toast.service';
 @Component({
   selector: 'app-booking-dialog',
   standalone: true,
-  imports: [PnDialogComponent, CollectBookingDialogComponent],
+  imports: [PnDialogComponent, CollectBookingDialogComponent, FormsModule, PnDateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './booking-dialog.component.html',
   styleUrl: './booking-dialog.component.css',
@@ -96,7 +100,10 @@ export class BookingDialogComponent {
   }
 
   get amount(): string {
-    return money(this.booking.priceCents);
+    // With a range (V137), «20–35 € · por poner» until the price is set.
+    return this.booking.variablePrice?.pending
+      ? (bookingPriceLabel(this.booking) ?? '')
+      : money(this.booking.priceCents);
   }
 
   get prepaid(): boolean {
@@ -160,6 +167,16 @@ export class BookingDialogComponent {
   }
 
   async confirm(): Promise<void> {
+    // A variable price «on accept» asks for the price first (V137).
+    if (needsPriceToConfirm(this.booking)) {
+      const cents = await askFinalPrice(this.confirmService, this.booking.variablePrice!, {
+        title: `Aceptar la cita de ${this.booking.customerName}`,
+        confirmLabel: 'Aceptar',
+      });
+      if (cents === null) return;
+      await this.run(() => this.agenda.confirm(this.booking.id, cents), 'Cita confirmada');
+      return;
+    }
     await this.run(() => this.agenda.confirm(this.booking.id), 'Cita confirmada');
   }
 
@@ -211,6 +228,107 @@ export class BookingDialogComponent {
     await this.run(() => this.agenda.reassign(this.booking.id, workerId), 'Cita reasignada');
   }
 
+  // ----- TIME CHANGE THE BUSINESS ASKS FOR (V135) ----------------------------
+  //
+  // Instead of cancelling when the problem is the time: propose another one,
+  // or ask the customer to pick one. The appointment does NOT move until the
+  // customer answers, and if they don't, it stays as it is — the dialog says
+  // so, because that is what makes asking safe.
+
+  /** null = closed; 'choose' = which way; then the two ways. */
+  readonly changing = signal<null | 'choose' | 'NEW_TIME' | 'PICK_NEW_TIME'>(null);
+  readonly changeSlots = signal<AvailabilitySlot[]>([]);
+  readonly changeSlotsState = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+  readonly changeSlot = signal<string | null>(null);
+  changeDay = '';
+  changeMessage = '';
+  /** From tomorrow: the server refuses a new time less than 24 h away. */
+  readonly minChangeDay = dayKey(addDays(new Date(), 1));
+  readonly maxChangeDay = dayKey(addDays(new Date(), 365));
+
+  /** Same rule as the server: alive, more than 24 h ahead, none pending. */
+  get canProposeChange(): boolean {
+    const b = this.booking;
+    const ahead = toDate(b.startDateTime).getTime() - Date.now();
+    return (b.status === 'PENDING' || b.status === 'CONFIRMED')
+      && !b.changeProposal
+      && ahead > CHANGE_NOTICE_MS;
+  }
+
+  /** «Le has propuesto el …» / «Le has pedido que elija otra hora». */
+  get changeSummary(): string | null {
+    const p = this.booking.changeProposal;
+    if (!p) return null;
+    return p.kind === 'NEW_TIME' && p.proposedStart
+      ? `Le has propuesto el ${longDateTime(toDate(p.proposedStart))}. Esperando respuesta.`
+      : 'Le has pedido que elija otra hora. Esperando respuesta.';
+  }
+
+  startChange(): void {
+    this.changing.set('choose');
+    this.changeMessage = '';
+    this.changeDay = '';
+    this.changeSlot.set(null);
+    this.changeSlots.set([]);
+    this.changeSlotsState.set('idle');
+  }
+
+  chooseChange(kind: 'NEW_TIME' | 'PICK_NEW_TIME'): void {
+    this.changing.set(kind);
+  }
+
+  async setChangeDay(day: string): Promise<void> {
+    this.changeDay = day;
+    this.changeSlot.set(null);
+    if (!day) return;
+    this.changeSlotsState.set('loading');
+    try {
+      const response = await this.agenda.availability(
+        this.booking.serviceId,
+        new Date(`${day}T00:00:00`),
+        this.booking.workerId ?? null,
+        this.booking.id,
+      );
+      if (this.changeDay !== day) return;
+      this.changeSlots.set(response.slots.filter((s) => s.available)
+        .map((s) => ({ ...s, start: s.start.slice(0, 5) })));
+      this.changeSlotsState.set('ready');
+    } catch {
+      if (this.changeDay === day) this.changeSlotsState.set('failed');
+    }
+  }
+
+  async sendChange(): Promise<void> {
+    const kind = this.changing();
+    if (kind !== 'NEW_TIME' && kind !== 'PICK_NEW_TIME') return;
+    const slot = this.changeSlot();
+    if (kind === 'NEW_TIME' && (!this.changeDay || !slot)) return;
+    const note = this.changeMessage.trim();
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.agenda.proposeChange(this.booking.id, {
+        kind,
+        ...(kind === 'NEW_TIME'
+          ? { startDateTime: `${this.changeDay}T${slot}:00`, workerId: this.booking.workerId ?? null }
+          : {}),
+        ...(note ? { message: note } : {}),
+      });
+      this.toasts.show(kind === 'NEW_TIME' ? 'Propuesta enviada' : 'Petición enviada');
+      this.closed.emit();
+    } catch (cause) {
+      // The server's reason, not a generic one: «less than 24 h», «that time
+      // is taken»… are things the business can act on.
+      this.toasts.error(message(cause));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async withdrawChange(): Promise<void> {
+    await this.run(() => this.agenda.withdrawChange(this.booking.id), 'Cambio de hora retirado');
+  }
+
   private async run(action: () => Promise<void>, ok: string): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
@@ -225,3 +343,6 @@ export class BookingDialogComponent {
     }
   }
 }
+
+/** A time change needs more than 24 h ahead: the server's rule (V135). */
+const CHANGE_NOTICE_MS = 24 * 60 * 60 * 1000;

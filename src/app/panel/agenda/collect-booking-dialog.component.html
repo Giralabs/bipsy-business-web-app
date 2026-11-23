@@ -9,10 +9,29 @@
 
       @switch (view()) {
         @case ('elegir') {
+          <!-- Variable price (V137): with no price there is nothing to collect,
+               so it comes first; once set it can be corrected until money moves. -->
+          @if (s.pricePending || s.canSetPrice) {
+            <div class="pn-fg">
+              <div class="pn-fg__body">
+                <button type="button" class="pn-fg__choice cb-way" [disabled]="busy() || marked()"
+                        (click)="setPrice(s)">
+                  <span class="material-symbols-rounded cb-way__icon">{{ s.pricePending ? 'sell' : 'edit' }}</span>
+                  <span class="pn-fg__choice-main">
+                    <span class="pn-fg__choice-title">{{ s.pricePending ? 'Poner el precio final' : 'Cambiar el precio' }}</span>
+                  </span>
+                  <span class="material-symbols-rounded cb-way__chev">arrow_forward_ios</span>
+                </button>
+              </div>
+              @if (s.pricePending) {
+                <p class="pn-fg__foot">Esta cita tiene precio variable: pon el precio antes de cobrarla.</p>
+              }
+            </div>
+          }
           <!-- Two ways, a row each, as the app's sheet: not two big tiles. -->
           <div class="pn-fg">
             <div class="pn-fg__body">
-              <button type="button" class="pn-fg__choice cb-way" [disabled]="!s.canRequest || busy() || marked()"
+              <button type="button" class="pn-fg__choice cb-way" [disabled]="!s.canRequest || s.pricePending || busy() || marked()"
                       aria-label="Pedírselo a su app" (click)="ask()">
                 @if (via() === 'app') {
                   <span class="cb-way__icon"><span class="pn-spinner"></span></span>
@@ -24,7 +43,7 @@
               </button>
 
               <button type="button" class="pn-fg__choice cb-way" [class.cb-way--done]="marked()"
-                      [disabled]="busy() || marked()" aria-label="Ya está cobrada" (click)="markCollected()">
+                      [disabled]="busy() || marked() || s.pricePending" aria-label="Ya está cobrada" (click)="markCollected()">
                 @if (marked()) {
                   <span class="material-symbols-rounded fill cb-way__icon">check_circle</span>
                 } @else if (via() === 'mano') {

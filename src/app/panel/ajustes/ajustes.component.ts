@@ -56,7 +56,7 @@ import { PlanNoticeComponent } from './plan-notice.component';
               <a class="pn-row" routerLink="/panel/ajustes/cierres">
                 <span class="material-symbols-rounded pn-row__icon">event_busy</span>
                 <span class="pn-row__main">
-                  <span class="pn-row__title">Días de cierre</span>
+                  <span class="pn-row__title">Cierre</span>
                   <span class="pn-row__sub">Días en que el local no abre. Nadie del equipo dará citas.</span>
                 </span>
                 <span class="material-symbols-rounded pn-row__chev">arrow_forward_ios</span>

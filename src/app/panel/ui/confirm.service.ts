@@ -14,11 +14,19 @@ export interface ConfirmRequest {
    * «write a reason» that would only appear AFTER pressing.
    */
   reason?: { label: string; placeholder?: string; hint?: string; maxLength?: number; required?: boolean };
+  /**
+   * Asks for an amount in euros inside [minCents, maxCents] and returns it in
+   * cents (V137, a variable price). The confirm button waits switched off
+   * until what is typed fits: the server would refuse anything else.
+   */
+  amount?: { label: string; minCents: number; maxCents: number; hint?: string; initialCents?: number | null };
 }
 
 export interface ConfirmAnswer {
   ok: boolean;
   reason: string;
+  /** Only with `amount`: what was typed, in cents. */
+  amountCents?: number;
 }
 
 /**
@@ -38,9 +46,9 @@ export class ConfirmService {
     });
   }
 
-  answer(ok: boolean, reason = ''): void {
+  answer(ok: boolean, reason = '', amountCents?: number): void {
     this.request.set(null);
-    this.resolver?.({ ok, reason });
+    this.resolver?.({ ok, reason, amountCents });
     this.resolver = null;
   }
 }
@@ -78,6 +86,28 @@ export class ConfirmService {
           </div>
         }
 
+        @if (request.amount; as field) {
+          <div class="pn-fg pn-alert__reason">
+            <p class="pn-fg__head">{{ field.label }}</p>
+            <div class="pn-fg__body">
+              <label class="pn-fg__row">
+                <input
+                  class="pn-fg__input"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [attr.aria-label]="field.label"
+                  [placeholder]="euros(field.minCents)"
+                  [ngModel]="amountText(field)"
+                  (ngModelChange)="amount = $event"
+                />
+                <span aria-hidden="true">€</span>
+              </label>
+            </div>
+            @if (field.hint) {
+              <p class="pn-fg__foot">{{ field.hint }}</p>
+            }
+          </div>
+        }
         <ng-container dialogActions>
           <button type="button" class="pn-btn pn-btn--secondary" (click)="cancel()">
             {{ request.cancelLabel ?? 'Cancelar' }}
@@ -87,7 +117,7 @@ export class ConfirmService {
             class="pn-btn"
             [class.pn-btn--danger]="request.destructive"
             [class.pn-btn--primary]="!request.destructive"
-            [disabled]="request.reason?.required && !reason.trim()"
+            [disabled]="(request.reason?.required && !reason.trim()) || (request.amount && !amountFits(request.amount))"
             (click)="confirm()"
           >
             {{ request.confirmLabel }}
@@ -131,16 +161,43 @@ export class ConfirmService {
 export class PnConfirmHostComponent {
   readonly service = inject(ConfirmService);
   reason = '';
+  /** What is typed in the amount box; null = untouched, so the initial shows. */
+  amount: string | null = null;
+
+  /** «28,50» or «28.50» to cents; null if it is not a number. */
+  private cents(field: NonNullable<ConfirmRequest['amount']>): number | null {
+    const raw = this.amountText(field).trim().replace(',', '.');
+    if (raw === '' || !/^\d+(\.\d{1,2})?$/.test(raw)) return null;
+    return Math.round(Number(raw) * 100);
+  }
+
+  amountText(field: NonNullable<ConfirmRequest['amount']>): string {
+    if (this.amount !== null) return this.amount;
+    return field.initialCents == null ? '' : this.euros(field.initialCents);
+  }
+
+  amountFits(field: NonNullable<ConfirmRequest['amount']>): boolean {
+    const cents = this.cents(field);
+    return cents !== null && cents >= field.minCents && cents <= field.maxCents;
+  }
+
+  euros(cents: number): string {
+    return (cents / 100).toFixed(2).replace('.', ',');
+  }
 
   confirm(): void {
     const reason = this.reason.trim();
+    const field = this.service.request()?.amount;
+    const amountCents = field ? (this.cents(field) ?? undefined) : undefined;
     this.reason = '';
-    this.service.answer(true, reason);
+    this.amount = null;
+    this.service.answer(true, reason, amountCents);
   }
 
   /** The text goes too: it must not appear in the next dialog that asks for one. */
   cancel(): void {
     this.reason = '';
+    this.amount = null;
     this.service.answer(false);
   }
 }
