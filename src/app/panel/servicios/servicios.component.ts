@@ -3,7 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { ServicesStore } from '../core/data/services.store';
 import { TeamStore } from '../core/data/team.store';
 import { AuthService } from '../core/auth/auth.service';
-import { ServiceMode, ServiceResponse, SlotGrid } from '../core/api/models';
+import { ServiceMode, ServiceResponse, SlotGrid, VariablePriceMoment } from '../core/api/models';
+import { euroRange } from '../agenda/final-price';
 import { duration as durationText, price } from '../core/util/format';
 import { PnEmptyComponent, PnSwitchComponent } from '../ui/controls';
 import { PnDialogComponent } from '../ui/dialog.component';
@@ -77,6 +78,30 @@ export class ServiciosComponent {
   readonly uploading = signal(false);
   readonly hoursError = signal<string | null>(null);
   readonly surchargeError = signal<string | null>(null);
+  readonly priceError = signal<string | null>(null);
+
+  /** When a variable price gets set (V137). The app's texts, both options at sight. */
+  readonly priceMoments: { id: VariablePriceMoment; icon: string; title: string; sub: string }[] = [
+    {
+      id: 'ON_ACCEPT',
+      icon: 'task_alt',
+      title: 'Al aceptar',
+      sub: 'Estas citas te llegarán siempre para aceptarlas, aunque aceptes solas las demás: al aceptar pones el precio.',
+    },
+    {
+      id: 'ON_ARRIVAL',
+      icon: 'storefront',
+      title: 'Al llegar',
+      sub: 'Pondrás el precio al cobrar la cita, cuando ya sepas lo que has hecho.',
+    },
+  ];
+
+  /** The list's price: «25,00 €» or «20–35 €». */
+  servicePrice(service: ServiceResponse): string {
+    return service.priceType === 'VARIABLE' && service.priceMax != null
+      ? euroRange(Math.round(service.price * 100), Math.round(service.priceMax * 100))
+      : this.price(service.price);
+  }
 
   readonly places = SERVICE_PLACES;
   readonly modeShort = SERVICE_MODE_SHORT;
@@ -95,6 +120,10 @@ export class ServiciosComponent {
     serviceMode: 'AT_BUSINESS' as ServiceMode,
     /** Home surcharge in euros; empty = costs the same as at the venue. */
     surcharge: null as number | null,
+    /** Variable price (V137): `price` is then the minimum and this the maximum. */
+    variable: false,
+    priceMax: null as number | null,
+    priceMoment: 'ON_ARRIVAL' as VariablePriceMoment,
     /** «Solo a ciertas horas»: off means «whenever the shop is open». */
     onlySomeHours: false,
     bands: {} as BandsByDay,
@@ -180,12 +209,16 @@ export class ServiciosComponent {
       workerIds: [],
       serviceMode: this.businessMode(),
       surcharge: null,
+      variable: false,
+      priceMax: null,
+      priceMoment: 'ON_ARRIVAL',
       onlySomeHours: false,
       bands: {},
     };
     this.pendingPhoto = null;
     this.hoursError.set(null);
     this.surchargeError.set(null);
+    this.priceError.set(null);
     this.creating.set(true);
   }
 
@@ -244,11 +277,15 @@ export class ServiciosComponent {
       // than V93 — the venue, which is what everybody did before.
       serviceMode: service.serviceModeIntent ?? 'AT_BUSINESS',
       surcharge: service.homeSurchargeCents ? service.homeSurchargeCents / 100 : null,
+      variable: service.priceType === 'VARIABLE',
+      priceMax: service.priceType === 'VARIABLE' ? (service.priceMax ?? null) : null,
+      priceMoment: service.variablePriceMoment ?? 'ON_ARRIVAL',
       onlySomeHours: (service.timeWindows?.length ?? 0) > 0,
       bands,
     };
     this.hoursError.set(null);
     this.surchargeError.set(null);
+    this.priceError.set(null);
     this.editing.set(service);
   }
 
@@ -281,6 +318,14 @@ export class ServiciosComponent {
       return;
     }
     this.hoursError.set(null);
+    // The server refuses a range upside down; said here, before the trip.
+    if (this.form.variable && (this.form.priceMax == null || this.form.priceMax <= this.form.price)) {
+      this.priceError.set(
+        this.form.priceMax == null ? 'Indica el precio máximo.' : 'El máximo tiene que ser mayor que el mínimo.',
+      );
+      return;
+    }
+    this.priceError.set(null);
     // Zero when it does not travel: keeping an amount that will not be
     // charged only raises doubts when the service is opened again.
     const surcharge = this.travels ? (this.form.surcharge ?? 0) : 0;
@@ -307,6 +352,11 @@ export class ServiciosComponent {
         // «don't touch», and 0 is how a surcharge is removed.
         serviceMode: this.form.serviceMode,
         homeSurchargeCents: Math.round(surcharge * 100),
+        // Always sent: absent means «leave it», and a range could never go
+        // back to a fixed price (V137).
+        ...(this.form.variable
+          ? { priceType: 'VARIABLE' as const, priceMax: this.form.priceMax, variablePriceMoment: this.form.priceMoment }
+          : { priceType: 'FIXED' as const }),
       };
       const current = this.editing();
       if (current) {

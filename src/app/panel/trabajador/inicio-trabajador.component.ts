@@ -11,6 +11,8 @@ import { plural } from '../core/util/format';
 import { PnEmptyComponent, PnSwitchComponent } from '../ui/controls';
 import { PnDeskHeroComponent } from '../ui/desk-hero.component';
 import { ToastService } from '../ui/toast.service';
+import { ConfirmService } from '../ui/confirm.service';
+import { acceptBooking } from '../agenda/final-price';
 
 /**
  * `/panel` para un trabajador — `worker_home.dart`, con sitio de escritorio:
@@ -286,6 +288,7 @@ import { ToastService } from '../ui/toast.service';
 export class InicioTrabajadorComponent {
   readonly auth = inject(AuthService);
   readonly agenda = inject(AgendaStore);
+  private readonly confirmDialog = inject(ConfirmService);
   readonly work = inject(MyWorkStore);
   private readonly toasts = inject(ToastService);
 
@@ -389,7 +392,8 @@ export class InicioTrabajadorComponent {
 
   async confirm(booking: BookingResponse): Promise<void> {
     try {
-      await this.agenda.confirm(booking.id);
+      // A variable price «on accept» asks for the price first (V137).
+      if (!(await acceptBooking(this.agenda, this.confirmDialog, booking))) return;
       this.toasts.show('Cita confirmada');
     } catch {
       this.toasts.error('No se ha podido confirmar la reserva.');

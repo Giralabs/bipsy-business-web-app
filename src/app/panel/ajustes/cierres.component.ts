@@ -7,10 +7,11 @@ import { AgendaStore } from '../core/data/agenda.store';
 import { message, resource } from '../core/data/resource';
 import { TeamStore } from '../core/data/team.store';
 import { MONTHS, addDays, dayKey, hhmm, shortDate, toDate } from '../core/util/dates';
-import { PnEmptyComponent, PnErrorComponent } from '../ui/controls';
+import { PnEmptyComponent, PnErrorComponent, PnSwitchComponent } from '../ui/controls';
 import { ConfirmService } from '../ui/confirm.service';
 import { PnDialogComponent } from '../ui/dialog.component';
 import { PnDateComponent } from '../ui/date.component';
+import { PnSelectComponent } from '../ui/select.component';
 import { ToastService } from '../ui/toast.service';
 
 /**
@@ -32,7 +33,16 @@ import { ToastService } from '../ui/toast.service';
 @Component({
   selector: 'app-panel-cierres',
   standalone: true,
-  imports: [FormsModule, RouterLink, PnEmptyComponent, PnErrorComponent, PnDialogComponent, PnDateComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    PnEmptyComponent,
+    PnErrorComponent,
+    PnDialogComponent,
+    PnDateComponent,
+    PnSelectComponent,
+    PnSwitchComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="pn-main">
@@ -42,13 +52,13 @@ import { ToastService } from '../ui/toast.service';
 
       <div class="pn-head">
         <div class="pn-head__text">
-          <p class="pn-head__greet">Días en que el local no abre. Nadie del equipo dará citas.</p>
-          <h1>Días de cierre</h1>
+          <p class="pn-head__greet">Días, o unas horas de un día, en que el local no abre. Nadie del equipo dará citas.</p>
+          <h1>Cierre</h1>
         </div>
         <div class="pn-head__actions">
           <button type="button" class="pn-btn pn-btn--primary" (click)="open()">
             <span class="material-symbols-rounded">add</span>
-            Cerrar unos días
+            Cierre
           </button>
         </div>
       </div>
@@ -62,8 +72,8 @@ import { ToastService } from '../ui/toast.service';
         <div class="pn-skeleton" style="height:72px"></div>
       } @else if (list.value().length === 0) {
         <section class="pn-card">
-          <pn-empty icon="event_available" title="Ningún día cerrado" text="Los días que cierres aparecerán aquí.">
-            <button type="button" class="pn-btn pn-btn--primary" (click)="open()">Cerrar unos días</button>
+          <pn-empty icon="event_available" title="Ningún cierre" text="Los cierres que añadas aparecerán aquí.">
+            <button type="button" class="pn-btn pn-btn--primary" (click)="open()">Añadir un cierre</button>
           </pn-empty>
         </section>
       } @else {
@@ -122,8 +132,8 @@ import { ToastService } from '../ui/toast.service';
     </main>
 
     @if (creating()) {
-      <pn-dialog title="Cerrar unos días" (closed)="creating.set(false)">
-        <p class="pn-dim intro">Días en que el local no abre. Nadie del equipo dará citas.</p>
+      <pn-dialog title="Nuevo cierre" (closed)="creating.set(false)">
+        <p class="pn-dim intro">Días, o unas horas de un día, en que el local no abre. Nadie del equipo dará citas.</p>
 
         <div class="pn-fg">
           <p class="pn-fg__head">Fechas</p>
@@ -140,6 +150,46 @@ import { ToastService } from '../ui/toast.service';
             </label>
           </div>
         </div>
+
+        @if (oneDay()) {
+          <div class="pn-fg">
+            <div class="pn-fg__body">
+              <div class="pn-fg__row hours">
+                <span class="hours__main">
+                  <span class="pn-fg__label">Solo unas horas</span>
+                  <span class="hours__sub">El resto del día se sigue reservando con normalidad.</span>
+                </span>
+                <pn-switch [checked]="onlyHours" label="Solo unas horas" (toggle)="setOnlyHours($event)" />
+              </div>
+              @if (onlyHours) {
+                <label class="pn-fg__row">
+                  <span class="pn-fg__label">Desde</span>
+                  <pn-select look="row" name="closesAt" label="Desde" placeholder="Elegir"
+                             [options]="startTimes" [value]="closesAt" (changed)="setClosesAt($any($event))" />
+                </label>
+                <!-- The way back is optional (V134): «I close at five and don't come back». -->
+                <label class="pn-fg__row">
+                  <span class="pn-fg__label">Hasta</span>
+                  <pn-select look="row" name="opensAt" label="Hasta" [placeholder]="closesAt ? '¿Vuelves?' : 'Elegir'"
+                             [disabled]="!closesAt"
+                             [options]="endTimes()" [value]="opensAt" (changed)="setOpensAt($any($event))" />
+                </label>
+                @if (closesAt) {
+                  <div class="pn-fg__row hours">
+                    <span class="hours__sub">
+                      @if (opensAt) { Cierras de {{ closesAt }} a {{ opensAt }}. } @else {
+                        Cierras desde las {{ closesAt }} y no vuelves ese día.
+                      }
+                    </span>
+                    @if (opensAt) {
+                      <button type="button" class="pn-btn pn-btn--text pn-btn--sm" (click)="setOpensAt(null)">No vuelvo</button>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          </div>
+        }
 
         <div class="pn-fg last">
           <div class="pn-fg__body">
@@ -161,7 +211,7 @@ import { ToastService } from '../ui/toast.service';
             <div>
               <strong>{{ affectedTitle() }}</strong>
               <span class="pn-notice__body">
-                Se les avisará y se les devolverá lo que hubieran pagado. Cancelar no se puede deshacer.
+                Se les avisará de que cierras para que elijan otro día u hora, y se les devolverá lo que hubieran pagado. Cancelar no se puede deshacer.
               </span>
             </div>
           </div>
@@ -194,7 +244,7 @@ import { ToastService } from '../ui/toast.service';
           <button type="button" class="pn-btn" [class.pn-btn--primary]="affected().length === 0"
                   [class.pn-btn--danger]="affected().length > 0"
                   [disabled]="busy() || checking() || !!checkError()" (click)="save()">
-            @if (busy()) { <span class="pn-spinner"></span> } @else { Cerrar esos días }
+            @if (busy()) { <span class="pn-spinner"></span> } @else { Cerrar }
           </button>
         </ng-container>
       </pn-dialog>
@@ -216,6 +266,9 @@ import { ToastService } from '../ui/toast.service';
         background: var(--pn-field);
       }
       .cl__icon .material-symbols-rounded { font-size: 21px; }
+      .hours { align-items: center; gap: 12px; }
+      .hours__main { display: flex; flex: 1; flex-direction: column; gap: 2px; }
+      .hours__sub { font-size: 0.8125rem; color: var(--clr-text-2); }
       .old { margin-top: 28px; }
       .intro { margin-bottom: 16px; font-size: 0.875rem; line-height: 1.6; }
       /* The last block of the form: what follows is the check's answer. */
@@ -288,20 +341,79 @@ export class CierresComponent {
   to = '';
   reason = '';
 
+  /**
+   * Closing only some hours (V133). Offered with a single day only: over
+   * several, «17 to 20» could be read two ways, and the server refuses it.
+   */
+  onlyHours = false;
+  closesAt: string | null = null;
+  opensAt: string | null = null;
+  /** Every quarter of the day, as the app's time wheel. */
+  readonly startTimes = QUARTERS;
+  private readonly closesAtSignal = signal<string | null>(null);
+  readonly endTimes = computed(() => {
+    const start = this.closesAtSignal();
+    return start ? QUARTERS.filter((t) => t > start) : QUARTERS;
+  });
+
   constructor() {
     void this.list.load();
     if (!this.team.enabled()) void this.team.timeOff.load();
   }
 
-  range(item: { startDate: string; endDate: string }): string {
+  range(item: { startDate: string; endDate: string; startTime?: string | null; endTime?: string | null }): string {
     const from = shortLong(item.startDate);
+    if (item.startTime) {
+      // Without a way back (V134) it closes until the end of the day.
+      return item.endTime
+        ? `${from} · ${item.startTime.slice(0, 5)} – ${item.endTime.slice(0, 5)}`
+        : `${from} · desde ${item.startTime.slice(0, 5)}`;
+    }
     return item.startDate === item.endDate ? from : `${from} – ${shortLong(item.endDate)}`;
+  }
+
+  /** Hours make sense only for one day. */
+  oneDay(): boolean {
+    return !!this.from && this.from === this.to;
+  }
+
+  /** What goes to the server: hours only with the switch on AND one day. */
+  private withHours(): boolean {
+    return this.onlyHours && this.oneDay();
+  }
+
+  /** Only the closing hour is required: without a way back it closes until the end of the day. */
+  private hoursMissing(): boolean {
+    return this.withHours() && !this.closesAt;
+  }
+
+  setOnlyHours(value: boolean): void {
+    this.onlyHours = value;
+    void this.check();
+  }
+
+  setClosesAt(value: string): void {
+    this.closesAt = value;
+    this.closesAtSignal.set(value);
+    // Like the end day with the start day: a reopening before the closing is
+    // cleared rather than left in red.
+    if (this.opensAt && this.opensAt <= value) this.opensAt = null;
+    void this.check();
+  }
+
+  setOpensAt(value: string | null): void {
+    this.opensAt = value;
+    void this.check();
   }
 
   open(): void {
     this.from = '';
     this.to = '';
     this.reason = '';
+    this.onlyHours = false;
+    this.closesAt = null;
+    this.opensAt = null;
+    this.closesAtSignal.set(null);
     this.checkRun++;
     this.affected.set([]);
     this.checking.set(false);
@@ -337,7 +449,9 @@ export class CierresComponent {
     this.affected.set([]);
     this.checkError.set(null);
     this.formError.set(null);
-    if (!this.from || !this.to || this.to < this.from) {
+    // With the hours half chosen the answer would be the whole day's, and it
+    // would warn about appointments that are not touched.
+    if (!this.from || !this.to || this.to < this.from || this.hoursMissing()) {
       this.checking.set(false);
       return;
     }
@@ -346,6 +460,8 @@ export class CierresComponent {
       const list = await this.api.get<BookingResponse[]>('/businesses/me/closures/affected', {
         startDate: this.from,
         endDate: this.to,
+        ...(this.withHours() ? { startTime: this.closesAt! } : {}),
+        ...(this.withHours() && this.opensAt ? { endTime: this.opensAt } : {}),
       });
       if (run === this.checkRun) this.affected.set(list);
     } catch (cause) {
@@ -364,12 +480,18 @@ export class CierresComponent {
       this.formError.set('La fecha de fin no puede ser anterior a la de inicio.');
       return;
     }
+    // The worst outcome here: the switch on, no hours, and a whole-day closure
+    // cancelling the morning's appointments.
+    if (this.hoursMissing()) {
+      this.formError.set('Elige desde qué hora cierras.');
+      return;
+    }
     const cancels = this.affected().length;
     if (cancels > 0) {
       const answer = await this.confirm.ask({
         title: this.affectedTitle(),
-        message: 'Se les avisará y se les devolverá lo que hubieran pagado. Cancelar no se puede deshacer.',
-        confirmLabel: 'Cerrar esos días',
+        message: 'Se les avisará de que cierras para que elijan otro día u hora, y se les devolverá lo que hubieran pagado. Cancelar no se puede deshacer.',
+        confirmLabel: 'Cerrar y cancelar',
         destructive: true,
       });
       if (!answer.ok) return;
@@ -382,6 +504,8 @@ export class CierresComponent {
         startDate: this.from,
         endDate: this.to,
         ...(reason ? { reason } : {}),
+        ...(this.withHours() ? { startTime: this.closesAt } : {}),
+        ...(this.withHours() && this.opensAt ? { endTime: this.opensAt } : {}),
       });
       await this.list.reload();
       this.creating.set(false);
@@ -427,6 +551,12 @@ export class CierresComponent {
     }
   }
 }
+
+/** «00:00» … «23:45»: the quarters the app's wheel offers (`time_ranges.dart`). */
+const QUARTERS: readonly string[] = Array.from({ length: 96 }, (_, i) => {
+  const minutes = i * 15;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+});
 
 /** «3 mar 2026» — the app's `d MMM y`. */
 function shortLong(key: string): string {

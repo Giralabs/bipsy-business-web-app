@@ -18,6 +18,8 @@ import { fromInstant } from '../core/util/dates';
 import { money } from '../core/util/format';
 import { PnErrorComponent } from '../ui/controls';
 import { PnDialogComponent } from '../ui/dialog.component';
+import { ConfirmService } from '../ui/confirm.service';
+import { askFinalPrice, euroRange } from './final-price';
 
 /** Standing at the counter, finding out ten seconds late is how something gets charged twice. */
 const POLL_MS = 3000;
@@ -64,6 +66,7 @@ export class CollectBookingDialogComponent implements OnInit, OnDestroy {
   @Output() changed = new EventEmitter<CollectStatus>();
 
   private readonly agenda = inject(AgendaStore);
+  private readonly confirm = inject(ConfirmService);
 
   readonly money = money;
 
@@ -96,6 +99,10 @@ export class CollectBookingDialogComponent implements OnInit, OnDestroy {
     if (!status) return '';
     const name = this.booking.customerName;
     if (this.view() === 'hecho') return name;
+    // With the price still unset, the range: `amountCents` is only the minimum (V137).
+    if (status.pricePending && status.priceMinCents != null && status.priceMaxCents != null) {
+      return `${name} · ${euroRange(status.priceMinCents, status.priceMaxCents)} · por poner`;
+    }
     return `${name} · ${money(status.dueCents > 0 ? status.dueCents : status.amountCents)}`;
   });
 
@@ -212,6 +219,24 @@ export class CollectBookingDialogComponent implements OnInit, OnDestroy {
       this.apply(await this.agenda.cancelPaymentRequest(this.booking.id));
       this.phase.set('elegir');
       this.syncPoll(false);
+    });
+  }
+
+  /** The final price of a variable-price appointment (V137), set or corrected. */
+  async setPrice(s: CollectStatus): Promise<void> {
+    if (s.priceMinCents == null || s.priceMaxCents == null) return;
+    const cents = await askFinalPrice(
+      this.confirm,
+      { minCents: s.priceMinCents, maxCents: s.priceMaxCents, pending: !!s.pricePending },
+      {
+        title: s.pricePending ? 'Precio final' : 'Cambiar el precio',
+        confirmLabel: 'Guardar',
+        initialCents: s.pricePending ? null : s.amountCents,
+      },
+    );
+    if (cents === null) return;
+    await this.act(async () => {
+      this.apply(await this.agenda.setFinalPrice(this.booking.id, cents));
     });
   }
 

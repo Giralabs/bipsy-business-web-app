@@ -17,6 +17,8 @@ import { ToastService } from '../ui/toast.service';
 import { PnAvatarComponent, PnEmptyComponent } from '../ui/controls';
 import { PnDeskHeroComponent } from '../ui/desk-hero.component';
 import { PnSetupStepsComponent } from '../ui/setup-steps.component';
+import { ConfirmService } from '../ui/confirm.service';
+import { acceptBooking } from '../agenda/final-price';
 
 /** Algo que pide atención, dicho con palabras y con a dónde ir a resolverlo. */
 interface DeskAlert {
@@ -46,6 +48,7 @@ interface DeskAlert {
 export class InicioComponent {
   readonly auth = inject(AuthService);
   readonly agenda = inject(AgendaStore);
+  private readonly confirmDialog = inject(ConfirmService);
   readonly setup = inject(SetupStore);
   readonly verification = inject(VerificationStore);
   readonly team = inject(TeamStore);
@@ -193,7 +196,8 @@ export class InicioComponent {
   async confirm(booking: BookingResponse, event: Event): Promise<void> {
     event.stopPropagation();
     try {
-      await this.agenda.confirm(booking.id);
+      // A variable price «on accept» asks for the price first (V137).
+      if (!(await acceptBooking(this.agenda, this.confirmDialog, booking))) return;
       this.toasts.show('Cita confirmada');
     } catch {
       this.toasts.error('No se ha podido confirmar la reserva.');

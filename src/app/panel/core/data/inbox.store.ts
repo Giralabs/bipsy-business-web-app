@@ -4,7 +4,7 @@ import { ChatMessage, Conversation } from '../api/models';
 import { AuthService } from '../auth/auth.service';
 import { fromInstant } from '../util/dates';
 import { ChatSocketEvent, ChatSocketService } from './chat-socket.service';
-import { resource, serverReason } from './resource';
+import { message, resource, serverReason } from './resource';
 
 /** How many messages a thread brings in one go (the backend caps it at 50). */
 const PAGE_SIZE = 50;
@@ -202,6 +202,55 @@ export class InboxStore {
       this.markFailed(clientId);
     } finally {
       this.sending.set(false);
+    }
+  }
+
+  /**
+   * Recommends a service in the open thread (V136): the customer gets a card
+   * with «Reservar». Returns the server's reason when it is refused.
+   */
+  async recommendService(serviceId: number): Promise<string | null> {
+    const id = this.openId();
+    if (!id) return null;
+    const clientId = newClientId();
+    try {
+      const saved = await this.api.post<ChatMessage>(`/conversations/${id}/messages/service`, {
+        serviceId,
+        clientMessageId: clientId,
+      });
+      this.confirm(id, clientId, saved);
+      return null;
+    } catch (cause) {
+      return message(cause);
+    }
+  }
+
+  /**
+   * Proposes an appointment in the open thread (V136). The slot stays held
+   * while the customer decides: 24 h, or until 2 h before. Returns the reason
+   * when it is refused.
+   */
+  async proposeBooking(request: {
+    serviceId: number;
+    workerId: number | null;
+    startDateTime: string;
+    note: string;
+  }): Promise<string | null> {
+    const id = this.openId();
+    if (!id) return null;
+    const clientId = newClientId();
+    try {
+      const saved = await this.api.post<ChatMessage>(`/conversations/${id}/booking-proposal`, {
+        serviceId: request.serviceId,
+        workerId: request.workerId,
+        startDateTime: request.startDateTime,
+        ...(request.note.trim() ? { note: request.note.trim() } : {}),
+        clientMessageId: clientId,
+      });
+      this.confirm(id, clientId, saved);
+      return null;
+    } catch (cause) {
+      return message(cause);
     }
   }
 

@@ -165,12 +165,110 @@
         <span class="material-symbols-rounded">call</span>
         Llamar
       </a>
+      @if (canProposeChange && !changing()) {
+        <button type="button" class="pn-btn pn-btn--secondary pn-btn--sm" (click)="startChange()">
+          <span class="material-symbols-rounded">schedule_send</span>
+          Cambiar hora
+        </button>
+      }
       @if (auth.isBusiness() && !auth.isAutonomous() && canCancel) {
         <button type="button" class="pn-btn pn-btn--secondary pn-btn--sm" (click)="startReassign()">
           <span class="material-symbols-rounded">swap_horiz</span>
           Cambiar de profesional
         </button>
       }
+    </div>
+  }
+
+  <!-- The time change asked for and still unanswered (V135). -->
+  @if (changeSummary) {
+    <div class="pn-notice bk-change">
+      <span class="material-symbols-rounded">schedule_send</span>
+      <div>
+        <span class="pn-notice__body">{{ changeSummary }}</span>
+        <button type="button" class="pn-btn pn-btn--text pn-btn--sm" [disabled]="busy()" (click)="withdrawChange()">
+          Retirar el cambio de hora
+        </button>
+      </div>
+    </div>
+  }
+
+  @if (changing() === 'choose') {
+    <div class="pn-fg">
+      <p class="pn-fg__head">Cambiar la hora</p>
+      <div class="pn-fg__body">
+        <button type="button" class="pn-row" (click)="chooseChange('NEW_TIME')">
+          <span class="material-symbols-rounded pn-row__icon">schedule_send</span>
+          <span class="pn-row__main">
+            <span class="pn-row__title">Proponer otra hora</span>
+            <span class="pn-row__sub">Eliges tú la hora y el cliente la acepta o la rechaza.</span>
+          </span>
+          <span class="material-symbols-rounded pn-row__chev">arrow_forward_ios</span>
+        </button>
+        <button type="button" class="pn-row" (click)="chooseChange('PICK_NEW_TIME')">
+          <span class="material-symbols-rounded pn-row__icon">event_repeat</span>
+          <span class="pn-row__main">
+            <span class="pn-row__title">Pedir que elija otra hora</span>
+            <span class="pn-row__sub">El cliente elige una hora libre, sin penalización.</span>
+          </span>
+          <span class="material-symbols-rounded pn-row__chev">arrow_forward_ios</span>
+        </button>
+      </div>
+      <p class="pn-group__foot">
+        La cita no cambia hasta que el cliente conteste. Si no contesta antes de las 24 horas
+        previas, se queda como está.
+      </p>
+    </div>
+  }
+
+  @if (changing() === 'NEW_TIME' || changing() === 'PICK_NEW_TIME') {
+    <div class="pn-fg">
+      <p class="pn-fg__head">
+        {{ changing() === 'NEW_TIME' ? 'Proponer otra hora' : 'Pedir que elija otra hora' }}
+      </p>
+      <div class="pn-fg__body">
+        @if (changing() === 'NEW_TIME') {
+          <label class="pn-fg__row">
+            <span class="pn-fg__label">Día</span>
+            <pn-date look="row" name="changeDay" [min]="minChangeDay" [max]="maxChangeDay" [disabled]="busy()"
+                     [ngModel]="changeDay" (ngModelChange)="setChangeDay($event)" />
+          </label>
+          @if (changeDay) {
+            <div class="bk-slots-wrap">
+              @switch (changeSlotsState()) {
+                @case ('loading') { <div class="pn-skeleton bk-slots__wait"></div> }
+                @case ('failed') { <p class="bk-slots__msg">No se han podido cargar los huecos</p> }
+                @case ('ready') {
+                  <div class="bk-slots">
+                    @for (item of changeSlots(); track item.start) {
+                      <button type="button" class="pn-chip bk-slot pn-tabular" [disabled]="busy()"
+                              [attr.aria-pressed]="changeSlot() === item.start" (click)="changeSlot.set(item.start)">
+                        {{ item.start }}
+                      </button>
+                    } @empty {
+                      <p class="bk-slots__msg">Ese día no queda ningún hueco libre. Prueba con otro.</p>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          }
+        }
+        <label class="pn-fg__row">
+          <span class="pn-fg__label">Mensaje (opcional)</span>
+          <input class="pn-fg__input" name="changeMessage" maxlength="500"
+                 placeholder="Me ha surgido un imprevisto..." [(ngModel)]="changeMessage" />
+        </label>
+      </div>
+      <div class="bk-change-actions">
+        <button type="button" class="pn-btn pn-btn--secondary" [disabled]="busy()" (click)="changing.set(null)">
+          Volver
+        </button>
+        <button type="button" class="pn-btn pn-btn--primary"
+                [disabled]="busy() || (changing() === 'NEW_TIME' && !changeSlot())" (click)="sendChange()">
+          {{ changing() === 'NEW_TIME' ? 'Enviar propuesta' : 'Enviar petición' }}
+        </button>
+      </div>
     </div>
   }
 
