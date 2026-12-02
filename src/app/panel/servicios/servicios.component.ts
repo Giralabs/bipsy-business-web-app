@@ -15,6 +15,10 @@ import { ToastService } from '../ui/toast.service';
 import { Api } from '../core/api/api';
 import { PnServiceHoursComponent } from './service-hours.component';
 import { BandsByDay, flattenBands, groupWindows, hhmm } from './service-hours';
+import { Pause, fitPause, pauseFits, suggestedPause } from './processing-time';
+import { ResourcesStore } from '../core/data/resources.store';
+import { ResourceUse } from '../core/api/models';
+import { SEGMENTS, warnOverbooked } from '../ajustes/recursos.component';
 
 /**
  * «Dónde se presta», with the labels the app uses when the subject is ONE
@@ -62,6 +66,8 @@ const MAX_SURCHARGE_EUROS = 200;
 })
 export class ServiciosComponent {
   readonly store = inject(ServicesStore);
+  readonly resources = inject(ResourcesStore);
+  readonly segments = SEGMENTS;
   readonly team = inject(TeamStore);
   readonly auth = inject(AuthService);
   private readonly confirm = inject(ConfirmService);
@@ -124,6 +130,10 @@ export class ServiciosComponent {
     variable: false,
     priceMax: null as number | null,
     priceMoment: 'ON_ARRIVAL' as VariablePriceMoment,
+    /** The pause inside the service (V139), or null without one. */
+    pause: null as Pause | null,
+    /** What it uses of the business's resources (V140). */
+    uses: [] as ResourceUse[],
     /** «Solo a ciertas horas»: off means «whenever the shop is open». */
     onlySomeHours: false,
     bands: {} as BandsByDay,
@@ -139,7 +149,15 @@ export class ServiciosComponent {
   /** Foto elegida antes de que el servicio exista: se sube tras crearlo. */
   private pendingPhoto: File | null = null;
 
+  /** What the service used when opened: saving only touches it if it changed. */
+  private initialUses: ResourceUse[] = [];
+
+  /** The inline «Nuevo recurso» form, or null while closed. */
+  newResource: { name: string; quantity: number | null } | null = null;
+  readonly creatingResource = signal(false);
+
   constructor() {
+    void this.resources.load();
     void this.store.load();
     void this.team.load();
     void this.loadGrid();
@@ -212,9 +230,13 @@ export class ServiciosComponent {
       variable: false,
       priceMax: null,
       priceMoment: 'ON_ARRIVAL',
+      pause: null,
+      uses: [],
       onlySomeHours: false,
       bands: {},
     };
+    this.initialUses = [];
+    this.newResource = null;
     this.pendingPhoto = null;
     this.hoursError.set(null);
     this.surchargeError.set(null);
@@ -280,9 +302,16 @@ export class ServiciosComponent {
       variable: service.priceType === 'VARIABLE',
       priceMax: service.priceType === 'VARIABLE' ? (service.priceMax ?? null) : null,
       priceMoment: service.variablePriceMoment ?? 'ON_ARRIVAL',
+      pause:
+        service.processingStartMinutes != null && service.processingMinutes != null
+          ? { start: service.processingStartMinutes, minutes: service.processingMinutes }
+          : null,
+      uses: this.resources.usesOf(service.id),
       onlySomeHours: (service.timeWindows?.length ?? 0) > 0,
       bands,
     };
+    this.initialUses = this.form.uses.map((u) => ({ ...u }));
+    this.newResource = null;
     this.hoursError.set(null);
     this.surchargeError.set(null);
     this.priceError.set(null);
@@ -303,6 +332,106 @@ export class ServiciosComponent {
   /** Durations move in slot steps: anything else cannot be offered anyway. */
   bumpDuration(delta: number): void {
     this.form.duration = Math.max(this.step(), this.form.duration + delta * this.step());
+    // The pause follows: a shorter service with the old pause would be refused on saving.
+    if (this.form.pause) this.form.pause = fitPause(this.form.pause, this.form.duration, this.step());
+  }
+
+  /**
+   * The pause only means something at the venue: at the customer's home the
+   * professional cannot see anyone else while the dye sets (V139).
+   */
+  get atVenue(): boolean {
+    return !this.travels;
+  }
+
+  get pauseFits(): boolean {
+    return pauseFits(this.form.duration, this.step());
+  }
+
+  setPause(on: boolean): void {
+    this.form.pause = on ? suggestedPause(this.form.duration, this.step()) : null;
+  }
+
+  /** Moves the start or the length of the pause one slot, keeping work before and after. */
+  bumpPause(field: keyof Pause, delta: number): void {
+    const pause = this.form.pause;
+    if (!pause) return;
+    const step = this.step();
+    const next = { ...pause, [field]: pause[field] + delta * step };
+    if (next.start < step || next.minutes < step || next.start + next.minutes + step > this.form.duration) return;
+    this.form.pause = next;
+  }
+
+  canBumpPause(field: keyof Pause, delta: number): boolean {
+    const pause = this.form.pause;
+    if (!pause) return false;
+    const step = this.step();
+    const value = pause[field] + delta * step;
+    const other = field === 'start' ? pause.minutes : pause.start;
+    return value >= step && value + other + step <= this.form.duration;
+  }
+
+  /** «Trabajas 1 h, pausa de 2 h y 1 h para terminar.» */
+  pauseSummary(pause: Pause): string {
+    const finish = this.form.duration - pause.start - pause.minutes;
+    return `Trabajas ${durationText(pause.start)}, pausa de ${durationText(pause.minutes)} y ${durationText(finish)} para terminar.`;
+  }
+
+  // ----- Resources (V140) -----
+
+  resourceName(id: number): string {
+    const r = this.resources.byId(id);
+    return r ? `${r.name} · ${r.quantity === 1 ? '1 unidad' : `${r.quantity} unidades`}` : '';
+  }
+
+  /** The business's resources this service does not use yet. */
+  get freeResources() {
+    const used = new Set(this.form.uses.map((u) => u.resourceId));
+    return this.resources.all().filter((r) => !used.has(r.id));
+  }
+
+  addResource(id: number): void {
+    this.form.uses = [...this.form.uses, { resourceId: id, application: true, processing: true, finish: true }];
+  }
+
+  removeResource(id: number): void {
+    this.form.uses = this.form.uses.filter((u) => u.resourceId !== id);
+  }
+
+  flipSegment(id: number, key: 'application' | 'processing' | 'finish'): void {
+    this.form.uses = this.form.uses.map((u) => (u.resourceId === id ? { ...u, [key]: !u[key] } : u));
+  }
+
+  /** Creates a resource without leaving the service, and uses it straight away. */
+  async createResource(): Promise<void> {
+    const draft = this.newResource;
+    if (!draft || !draft.name.trim() || !draft.quantity || draft.quantity < 1) {
+      this.toasts.error('Pon un nombre y cuántos hay.');
+      return;
+    }
+    this.creatingResource.set(true);
+    try {
+      const created = await this.resources.save(null, { name: draft.name.trim(), quantity: draft.quantity });
+      this.addResource(created.id);
+      this.newResource = null;
+    } catch {
+      this.toasts.error('No se ha podido crear el recurso.');
+    } finally {
+      this.creatingResource.set(false);
+    }
+  }
+
+  /** Saves what the service uses, if it changed, and warns about appointments that no longer fit. */
+  private async saveUses(serviceId: number): Promise<void> {
+    if (JSON.stringify(this.form.uses) === JSON.stringify(this.initialUses)) return;
+    const touched = await this.resources.setForService(serviceId, this.form.uses);
+    const over = touched.find((r) => (r.overbookedMoments ?? 0) > 0);
+    if (over) await warnOverbooked(this.confirm, over);
+  }
+
+  /** The list says it only where it applies. */
+  hasPause(service: ServiceResponse): boolean {
+    return service.processingMinutes != null && (service.serviceMode ?? 'AT_BUSINESS') === 'AT_BUSINESS';
   }
 
   async save(): Promise<void> {
@@ -326,6 +455,11 @@ export class ServiciosComponent {
       return;
     }
     this.priceError.set(null);
+    // In a service with a pause, each resource is used in some part (V140).
+    if (this.form.pause && this.form.uses.some((u) => !u.application && !u.processing && !u.finish)) {
+      this.toasts.error('En un servicio con pausa, marca en qué parte se usa cada recurso.');
+      return;
+    }
     // Zero when it does not travel: keeping an amount that will not be
     // charged only raises doubts when the service is opened again.
     const surcharge = this.travels ? (this.form.surcharge ?? 0) : 0;
@@ -357,12 +491,23 @@ export class ServiciosComponent {
         ...(this.form.variable
           ? { priceType: 'VARIABLE' as const, priceMax: this.form.priceMax, variablePriceMoment: this.form.priceMoment }
           : { priceType: 'FIXED' as const }),
+        // V139. Only while the form shows it: hidden (a home service), the
+        // stored pause is left alone and applies again if it goes back to the venue.
+        ...(this.atVenue
+          ? this.form.pause
+            ? { processingStartMinutes: this.form.pause.start, processingMinutes: this.form.pause.minutes }
+            : this.editing()
+              ? { processingMinutes: 0 }
+              : {}
+          : {}),
       };
       const current = this.editing();
       if (current) {
         await this.store.update(current.id, payload);
+        await this.saveUses(current.id);
       } else {
         const created = await this.store.create(payload);
+        await this.saveUses(created.id);
         if (this.pendingPhoto) {
           await this.api.upload(`/services/${created.id}/image`, this.pendingPhoto);
           await this.store.services.reload();

@@ -47,6 +47,15 @@
         <span class="pn-row__value">{{ booking.workerName ?? 'Sin asignar' }}</span>
       </div>
 
+      <!-- The pause (V139): why the professional has another appointment then. -->
+      @if (pause; as text) {
+        <div class="pn-row">
+          <span class="material-symbols-rounded pn-row__icon">hourglass_bottom</span>
+          <span class="pn-row__main"><span class="pn-row__title">Tiempo de pausa</span></span>
+          <span class="pn-row__value pn-tabular">{{ text }}</span>
+        </div>
+      }
+
       @if (booking.priceCents == null || booking.status === 'CANCELED') {
         <div class="pn-row">
           <span class="material-symbols-rounded pn-row__icon">payments</span>
@@ -177,6 +186,75 @@
           Cambiar de profesional
         </button>
       }
+    </div>
+  }
+
+  <!-- Ajustar tiempos (V140): otra duración y otra pausa para ESTA cita. La
+       hora de inicio no cambia y el servicio sigue igual para las siguientes. -->
+  @if (canAdjust && !adjust) {
+    <div class="bk-contact">
+      <button type="button" class="pn-btn pn-btn--secondary pn-btn--sm" (click)="startAdjust()">
+        <span class="material-symbols-rounded">timelapse</span>
+        Ajustar tiempos
+      </button>
+    </div>
+  }
+  @if (adjust; as a) {
+    <div class="pn-fg">
+      <p class="pn-fg__head">Ajustar tiempos</p>
+      <div class="pn-fg__body">
+        <div class="pn-fg__row bk-adj">
+          <span class="pn-fg__label">Duración</span>
+          <span class="bk-adj__value pn-tabular">{{ durationLabel(a.duration) }}</span>
+          <button type="button" class="pn-icon-btn" aria-label="Menos" [disabled]="busy()" (click)="bumpDuration(-1)">
+            <span class="material-symbols-rounded">remove</span>
+          </button>
+          <button type="button" class="pn-icon-btn" aria-label="Más" [disabled]="busy()" (click)="bumpDuration(1)">
+            <span class="material-symbols-rounded">add</span>
+          </button>
+        </div>
+        @if (canPause) {
+          <div class="pn-row">
+            <span class="pn-row__main">
+              <span class="pn-row__title">Tiempo de pausa</span>
+              @if (!a.pause && !pauseFitsNow()) {
+                <span class="pn-row__sub">La cita es demasiado corta para tener una pausa.</span>
+              }
+            </span>
+            <pn-switch [checked]="!!a.pause" label="Tiempo de pausa" [disabled]="busy() || (!a.pause && !pauseFitsNow())"
+                       (toggle)="togglePause($event)" />
+          </div>
+          @if (a.pause; as p) {
+            <div class="pn-fg__row bk-adj">
+              <span class="pn-fg__label">Empieza a los</span>
+              <span class="bk-adj__value pn-tabular">{{ durationLabel(p.start) }}</span>
+              <button type="button" class="pn-icon-btn" aria-label="Empieza antes" [disabled]="busy()" (click)="bumpPause('start', -1)">
+                <span class="material-symbols-rounded">remove</span>
+              </button>
+              <button type="button" class="pn-icon-btn" aria-label="Empieza después" [disabled]="busy()" (click)="bumpPause('start', 1)">
+                <span class="material-symbols-rounded">add</span>
+              </button>
+            </div>
+            <div class="pn-fg__row bk-adj">
+              <span class="pn-fg__label">Dura</span>
+              <span class="bk-adj__value pn-tabular">{{ durationLabel(p.minutes) }}</span>
+              <button type="button" class="pn-icon-btn" aria-label="Pausa más corta" [disabled]="busy()" (click)="bumpPause('minutes', -1)">
+                <span class="material-symbols-rounded">remove</span>
+              </button>
+              <button type="button" class="pn-icon-btn" aria-label="Pausa más larga" [disabled]="busy()" (click)="bumpPause('minutes', 1)">
+                <span class="material-symbols-rounded">add</span>
+              </button>
+            </div>
+          }
+        }
+      </div>
+      <p class="pn-group__foot">Solo para esta cita: empieza a la misma hora y el servicio no cambia para las siguientes.</p>
+      <div class="bk-contact">
+        <button type="button" class="pn-btn pn-btn--secondary pn-btn--sm" [disabled]="busy()" (click)="adjust = null">Cancelar</button>
+        <button type="button" class="pn-btn pn-btn--primary pn-btn--sm" [disabled]="busy()" (click)="saveAdjust()">
+          @if (busy()) { <span class="pn-spinner"></span> } @else { Guardar }
+        </button>
+      </div>
     </div>
   }
 

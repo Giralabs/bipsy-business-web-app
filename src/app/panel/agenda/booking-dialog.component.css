@@ -68,3 +68,8 @@
 .bk-slots__wait { height: 88px; border-radius: 10px; }
 .bk-slots__msg { font-size: 0.875rem; color: var(--clr-text-2); line-height: 1.5; }
 .bk-change-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* Ajustar tiempos (V140): etiqueta, valor y los dos botones en una fila. */
+.bk-adj { align-items: center; gap: 8px; }
+.bk-adj .pn-fg__label { flex: 1; }
+.bk-adj__value { min-width: 72px; text-align: right; font-weight: 700; }

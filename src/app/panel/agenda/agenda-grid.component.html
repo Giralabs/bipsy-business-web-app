@@ -35,14 +35,22 @@
           class="ev"
           [class.ev--tight]="item.height < 46"
           [class.ev--off]="item.state === 'cancelada' || item.state === 'noVino'"
+          [class.ev--pause]="!!item.pause"
+          [class.ev--nested]="item.nested"
           [style.top.px]="item.top"
           [style.height.px]="item.height"
-          [style.left.%]="(item.lane * 100) / item.lanes"
-          [style.width.%]="100 / item.lanes"
+          [style.left]="leftOf(item)"
+          [style.width]="widthOf(item)"
           [style.--ev]="item.color"
           (click)="picked.emit(item.booking)"
-          [attr.aria-label]="item.time + ' ' + item.who + ', ' + item.label + (item.atHome ? ', A domicilio' : '')"
+          [attr.aria-label]="item.time + ' ' + item.who + ', ' + item.label + (item.atHome ? ', A domicilio' : '') + (item.pause ? ', ' + item.pause.label : '')"
         >
+          <!-- The pause (V139): the paper shows through, because the time is free. -->
+          @if (item.pause; as pause) {
+            <span class="ev__pause" [style.top.px]="pause.top" [style.height.px]="pause.height" aria-hidden="true">
+              <span class="ev__pause-label">Pausa</span>
+            </span>
+          }
           <span class="ev__row">
             <span class="ev__time pn-tabular">{{ item.time }}</span>
             <span class="ev__name">{{ item.who }}</span>

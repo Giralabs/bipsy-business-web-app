@@ -124,3 +124,9 @@
 textarea.nb-notes { min-height: 60px; }
 
 .nb-error { margin: 0 4px; }
+
+/* Una hora con quien atienda pero sin recurso libre (V140): apagada, con su silla. */
+.nb-slot--res { background: transparent; color: var(--clr-text-3); }
+.nb-slot--res .material-symbols-rounded { font-size: 14px; }
+.nb-slots__legend { display: flex; align-items: center; gap: 6px; }
+.nb-slots__legend .material-symbols-rounded { font-size: 16px; }

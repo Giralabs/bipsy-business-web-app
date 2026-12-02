@@ -31,6 +31,7 @@ import { PnAvatarComponent } from '../ui/controls';
 import { PnDialogComponent } from '../ui/dialog.component';
 import { PnDateComponent } from '../ui/date.component';
 import { PnOption, PnSelectComponent } from '../ui/select.component';
+import { ConfirmService } from '../ui/confirm.service';
 import { ToastService } from '../ui/toast.service';
 
 interface SlotGroup {
@@ -92,6 +93,7 @@ export class CreateBookingDialogComponent implements OnInit {
   private readonly agenda = inject(AgendaStore);
   readonly auth = inject(AuthService);
   private readonly toasts = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
   readonly services = inject(ServicesStore);
   readonly team = inject(TeamStore);
 
@@ -377,7 +379,40 @@ export class CreateBookingDialogComponent implements OnInit {
   }
 
   pickSlot(slot: AvailabilitySlot): void {
+    if (!slot.available) {
+      void this.pickBlocked(slot);
+      return;
+    }
     this.slot.set(slot);
+    this.error.set(null);
+  }
+
+  /** Someone could take it, but a resource is missing (V140). */
+  isBlocked(slot: AvailabilitySlot): boolean {
+    return !slot.available && !!slot.blockedByResource && (slot.freeWithoutResource?.length ?? 0) > 0;
+  }
+
+  readonly anyBlocked = computed(() => this.slots().some((s) => this.isBlocked(s)));
+
+  /**
+   * An hour without the resource: the owner decides whether to give it; a
+   * worker is told why. Like `slot_picker_sheet.dart`.
+   */
+  private async pickBlocked(slot: AvailabilitySlot): Promise<void> {
+    const resource = slot.blockedByResource ?? '';
+    if (!this.auth.isBusiness()) {
+      this.toasts.error(
+        `A las ${slot.start} no queda ningún «${resource}» libre: todos están en otras citas. Solo el dueño puede darla igualmente.`,
+      );
+      return;
+    }
+    const answer = await this.confirm.ask({
+      title: `Sin «${resource}» libre`,
+      message: `A las ${slot.start} no queda ningún «${resource}» libre: todos los que tienes están en otras citas. Si te apañas, puedes darla igualmente.`,
+      confirmLabel: 'Darla igualmente',
+    });
+    if (!answer.ok) return;
+    this.slot.set({ ...slot, available: true, availableWorkerIds: slot.freeWithoutResource ?? null });
     this.error.set(null);
   }
 
@@ -393,16 +428,17 @@ export class CreateBookingDialogComponent implements OnInit {
     try {
       const response = await this.agenda.availability(serviceId, new Date(`${day}T00:00:00`), workerId);
       if (request !== this.slotsRequest) return;
-      // Only the free ones: a taken slot is not an option. The times come as
-      // `HH:mm:ss` and are shown — and sent back — as `HH:mm`.
+      // Only the free ones: a taken slot is not an option — except one where
+      // just a resource is missing (V140), shown so the reason can be told.
+      // The times come as `HH:mm:ss` and are shown — and sent back — as `HH:mm`.
       const free = response.slots
-        .filter((slot) => slot.available)
+        .filter((slot) => slot.available || this.isBlocked(slot))
         .map((slot) => ({ ...slot, start: slot.start.slice(0, 5), end: slot.end.slice(0, 5) }));
       this.slots.set(free);
       this.slotsState.set('ready');
       const wanted = this.wantedTime;
       this.wantedTime = null;
-      if (wanted) this.slot.set(free.find((slot) => slot.start === wanted) ?? null);
+      if (wanted) this.slot.set(free.find((slot) => slot.start === wanted && slot.available) ?? null);
     } catch {
       if (request !== this.slotsRequest) return;
       this.slots.set([]);
@@ -434,6 +470,8 @@ export class CreateBookingDialogComponent implements OnInit {
         // Always explicit: with a service that does both, the server does not
         // decide for anyone and answers 400 without it.
         servicePlace: 'AT_BUSINESS',
+        // The owner chose it knowing the resource was missing (V140).
+        ...(slot.blockedByResource ? { ignoreResources: true } : {}),
       });
       this.toasts.show(
         created.status === 'AWAITING_CUSTOMER'

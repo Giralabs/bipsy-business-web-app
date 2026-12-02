@@ -275,6 +275,14 @@ export interface BookingResponse {
    * While `pending`, `priceCents` is the minimum, not what gets charged.
    */
   variablePrice?: VariablePriceView | null;
+  /**
+   * The appointment's pause (V139): the professional is free in between and
+   * may have another appointment then. Local time; null/absent = no pause.
+   */
+  processingStart?: string | null;
+  processingEnd?: string | null;
+  /** V140: the business's interval, the step for adjusting its times. */
+  slotMinutes?: number;
   prepaidCents: number;
   /**
    * The business stamped it as collected OUTSIDE Bipsy (cash, its own reader).
@@ -346,6 +354,8 @@ export interface CreateBookingForCustomerRequest {
   /** Null only if the service is offered one single way. */
   servicePlace?: BookingPlace | null;
   address?: BookingAddress | null;
+  /** V140: give it although a resource is missing. Owner only: 403 for a worker. */
+  ignoreResources?: boolean | null;
 }
 
 /**
@@ -359,6 +369,10 @@ export interface AvailabilitySlot {
   available: boolean;
   reason?: string | null;
   availableWorkerIds?: number[] | null;
+  /** V140: the resource missing, when only a resource blocks it («Lavacabezas»). */
+  blockedByResource?: string | null;
+  /** V140: who would take it if the resource were ignored (the owner can). */
+  freeWithoutResource?: number[] | null;
 }
 
 export interface AvailabilityResponse {
@@ -486,6 +500,12 @@ export interface ServiceResponse {
   priceType?: 'FIXED' | 'VARIABLE';
   priceMax?: number | null;
   variablePriceMoment?: VariablePriceMoment | null;
+  /**
+   * V139. A pause inside the service: from `processingStartMinutes` after the
+   * start, the professional is free for `processingMinutes`. Both null = none.
+   */
+  processingStartMinutes?: number | null;
+  processingMinutes?: number | null;
 }
 
 export interface ServicePayload {
@@ -504,6 +524,49 @@ export interface ServicePayload {
   priceType?: 'FIXED' | 'VARIABLE';
   priceMax?: number | null;
   variablePriceMoment?: VariablePriceMoment | null;
+  /** V139. On update, absent = leave it; `processingMinutes: 0` = remove it. */
+  processingStartMinutes?: number | null;
+  processingMinutes?: number | null;
+}
+
+// ----- RESOURCES (V140) --------------------------------------------------
+
+/**
+ * A service that uses a resource, and in which parts. A service without a
+ * pause comes with the three on: it takes it whole.
+ */
+export interface ResourceServiceView {
+  serviceId: number;
+  serviceName: string;
+  application: boolean;
+  processing: boolean;
+  finish: boolean;
+}
+
+/** Something there is a limited number of and appointments share: basins, irons, rooms. */
+export interface ResourceResponse {
+  id: number;
+  name: string;
+  quantity: number;
+  services: ResourceServiceView[];
+  /** Only when saving: moments from now on with more appointments than units. */
+  overbookedMoments?: number | null;
+  firstOverbookedAt?: string | null;
+}
+
+export interface ResourcePayload {
+  name: string;
+  quantity: number;
+  /** Null/absent = leave the services alone; empty = none. */
+  services?: { serviceId: number; application: boolean; processing: boolean; finish: boolean }[] | null;
+}
+
+/** What a service uses, from its own form. */
+export interface ResourceUse {
+  resourceId: number;
+  application: boolean;
+  processing: boolean;
+  finish: boolean;
 }
 
 // ----- SCHEDULE ----------------------------------------------------------

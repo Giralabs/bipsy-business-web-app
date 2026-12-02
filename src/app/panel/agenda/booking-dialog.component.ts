@@ -28,7 +28,11 @@ import { CollectBookingDialogComponent } from './collect-booking-dialog.componen
 import { PnDialogComponent } from '../ui/dialog.component';
 import { ConfirmService } from '../ui/confirm.service';
 import { askFinalPrice, bookingPriceLabel, needsPriceToConfirm } from './final-price';
+import { fitPause, pauseFits, suggestedPause } from '../servicios/processing-time';
+import { serverReason } from '../core/data/resource';
+import { PnSwitchComponent } from '../ui/controls';
 import { ToastService } from '../ui/toast.service';
+import { pauseLabel } from '../core/agenda/pause';
 
 /**
  * Everything you can do with one appointment.
@@ -49,7 +53,7 @@ import { ToastService } from '../ui/toast.service';
 @Component({
   selector: 'app-booking-dialog',
   standalone: true,
-  imports: [PnDialogComponent, CollectBookingDialogComponent, FormsModule, PnDateComponent],
+  imports: [PnDialogComponent, CollectBookingDialogComponent, FormsModule, PnDateComponent, PnSwitchComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './booking-dialog.component.html',
   styleUrl: './booking-dialog.component.css',
@@ -68,6 +72,99 @@ export class BookingDialogComponent {
   readonly reassigning = signal(false);
   readonly candidates = signal<{ id: number; name: string }[]>([]);
   readonly collecting = signal(false);
+
+  // ----- Ajustar tiempos (V140) -----
+
+  /** The inline form to change this appointment's duration and pause, or null. */
+  adjust: { duration: number; pause: { start: number; minutes: number } | null } | null = null;
+
+  get step(): number {
+    return this.booking.slotMinutes ?? 15;
+  }
+
+  /** Same rule as the server: alive, not over, no time change pending; a worker only theirs. */
+  get canAdjust(): boolean {
+    const b = this.booking;
+    const alive = b.status === 'PENDING' || b.status === 'CONFIRMED' || b.status === 'AWAITING_CUSTOMER';
+    const mine = this.auth.isBusiness() || b.workerId === this.auth.profile()?.id;
+    return alive && !b.changeProposal && toDate(b.endDateTime).getTime() > Date.now() && mine;
+  }
+
+  durationLabel(minutes: number): string {
+    return durationText(minutes);
+  }
+
+  startAdjust(): void {
+    const b = this.booking;
+    const start = toDate(b.startDateTime).getTime();
+    const minutes = (iso: string) => Math.round((toDate(iso).getTime() - start) / 60_000);
+    this.adjust = {
+      duration: minutes(b.endDateTime),
+      pause:
+        b.processingStart && b.processingEnd
+          ? { start: minutes(b.processingStart), minutes: minutes(b.processingEnd) - minutes(b.processingStart) }
+          : null,
+    };
+  }
+
+  /** At the venue only: at a home visit nobody else can be seen meanwhile. */
+  get canPause(): boolean {
+    return this.booking.servicePlace !== 'AT_CUSTOMER';
+  }
+
+  bumpDuration(delta: number): void {
+    const a = this.adjust;
+    if (!a) return;
+    const next = a.duration + delta * this.step;
+    if (next < this.step || next > 480) return;
+    a.duration = next;
+    // The pause follows, like in the service form.
+    if (a.pause) a.pause = fitPause(a.pause, next, this.step);
+  }
+
+  togglePause(on: boolean): void {
+    if (!this.adjust) return;
+    this.adjust.pause = on ? suggestedPause(this.adjust.duration, this.step) : null;
+  }
+
+  bumpPause(field: 'start' | 'minutes', delta: number): void {
+    const a = this.adjust;
+    if (!a?.pause) return;
+    const next = { ...a.pause, [field]: a.pause[field] + delta * this.step };
+    if (next.start < this.step || next.minutes < this.step || next.start + next.minutes + this.step > a.duration) return;
+    a.pause = next;
+  }
+
+  pauseFitsNow(): boolean {
+    return !!this.adjust && pauseFits(this.adjust.duration, this.step);
+  }
+
+  async saveAdjust(ignoreResources = false): Promise<void> {
+    const a = this.adjust;
+    if (!a || this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.agenda.adjustTimes(this.booking.id, a.duration, a.pause, ignoreResources);
+      this.toasts.show('Tiempos ajustados');
+      this.closed.emit();
+    } catch (cause) {
+      const text = serverReason(cause) || 'No se han podido ajustar los tiempos.';
+      this.busy.set(false);
+      // A resource is missing and it is the owner: they can do it anyway.
+      if (!ignoreResources && this.auth.isBusiness() && text.includes('no queda ningún')) {
+        const answer = await this.confirmService.ask({
+          title: 'Falta un recurso',
+          message: text,
+          confirmLabel: 'Ajustarla igualmente',
+        });
+        if (answer.ok) await this.saveAdjust(true);
+        return;
+      }
+      this.toasts.error(text);
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   get canCollect(): boolean {
     return canCollect(this.booking);
@@ -93,6 +190,11 @@ export class BookingDialogComponent {
 
   get range(): string {
     return `${hhmm(toDate(this.booking.startDateTime))} – ${hhmm(toDate(this.booking.endDateTime))}`;
+  }
+
+  /** «Pausa de 11:00 a 13:00», or null (V139). */
+  get pause(): string | null {
+    return pauseLabel(this.booking);
   }
 
   get length(): string {
