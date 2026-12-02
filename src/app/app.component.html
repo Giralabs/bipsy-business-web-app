@@ -20,10 +20,9 @@
   <app-maintenance-badge />
 }
 
-<!-- «En desarrollo» inside the panel only. It also carries the cookie question,
-     so there is only ever one notice; on the public site it is just that question. -->
+<!-- The analytics cookie question, until it has an answer. -->
 @if (!showMaintenance()) {
-  <app-dev-notice [raised]="maintenance.bypass()" [panel]="inPanel()" />
+  <app-cookie-consent [raised]="maintenance.bypass()" />
 }
 
 <!-- «Próximamente…» for the store badges and the social icons. -->

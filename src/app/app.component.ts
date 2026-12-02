@@ -6,7 +6,7 @@ import { SiteFooterComponent } from './components/site-footer/site-footer.compon
 import { MaintenanceBadgeComponent } from './maintenance/maintenance-badge.component';
 import { MaintenancePageComponent } from './maintenance/maintenance-page.component';
 import { MaintenanceService } from './maintenance/maintenance.service';
-import { DevNoticeComponent } from './components/dev-notice/dev-notice.component';
+import { CookieConsentComponent } from './components/cookie-consent/cookie-consent.component';
 import { ComingSoonToastComponent } from './shared/coming-soon';
 import { SeoService } from './shared/seo';
 
@@ -49,7 +49,7 @@ function bringsOwnChrome(url: string): boolean {
     SiteFooterComponent,
     MaintenancePageComponent,
     MaintenanceBadgeComponent,
-    DevNoticeComponent,
+    CookieConsentComponent,
     ComingSoonToastComponent,
   ],
   templateUrl: './app.component.html',
@@ -81,12 +81,6 @@ export class AppComponent {
    * no maintenance `/admin` is a «not found» like any other, chrome included.
    */
   readonly showSiteChrome = computed(() => !bringsOwnChrome(this.url()) && !this.atTeamDoor());
-
-  /** The panel itself, where the «en desarrollo» notice lives. */
-  readonly inPanel = computed(() => {
-    const path = pathOf(this.url());
-    return path === '/panel' || path.startsWith('/panel/');
-  });
 
   /**
    * In maintenance the maintenance page replaces EVERYTHING — site, access
