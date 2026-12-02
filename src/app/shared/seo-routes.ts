@@ -156,7 +156,7 @@ export function seoFor(path: string): PageSeo {
   switch (first) {
     case '':
       return {
-        title: 'Bipsy Business · App de reservas y agenda para tu negocio',
+        title: 'App de reservas y agenda para tu negocio | Bipsy Business',
         description: clip(
           `La app de reservas y gestión para barberías, peluquerías, centros de estética y cualquier negocio con cita. Agenda, reservas online 24/7, clientes, equipo y cobros. ${TRIAL_LABEL}.`,
         ),
@@ -167,7 +167,7 @@ export function seoFor(path: string): PageSeo {
     case 'funcionalidades': {
       if (!second) {
         return {
-          title: 'Funcionalidades: agenda, reservas online y cobros · Bipsy Business',
+          title: 'Funcionalidades: agenda, reservas online y cobros | Bipsy Business',
           description: clip(
             `Todo lo que hace Bipsy Business: ${FEATURES.map((f) => f.name.toLowerCase()).join(', ')}. Incluido en todos los planes.`,
           ),
@@ -178,7 +178,7 @@ export function seoFor(path: string): PageSeo {
       const feature = featureBySlug(second);
       if (!feature) break;
       return {
-        title: `${feature.name} para tu negocio · Bipsy Business`,
+        title: `${feature.name} para tu negocio | Bipsy Business`,
         description: clip(`${feature.summary} ${feature.intro}`),
         index: true,
         jsonLd: [
@@ -193,7 +193,7 @@ export function seoFor(path: string): PageSeo {
     case 'negocios': {
       if (!second) {
         return {
-          title: 'App de reservas para barberías, peluquerías y más · Bipsy Business',
+          title: 'App de reservas para barberías, peluquerías y más | Bipsy Business',
           description: clip(
             `Bipsy Business se adapta a cada negocio con cita: ${BUSINESS_TYPES.map((t) => t.name.toLowerCase()).join(', ')}.`,
           ),
@@ -204,7 +204,7 @@ export function seoFor(path: string): PageSeo {
       const type = businessTypeBySlug(second);
       if (!type) break;
       return {
-        title: `App de reservas para ${type.name.toLowerCase()} · Bipsy Business`,
+        title: `App de reservas para ${type.name.toLowerCase()} | Bipsy Business`,
         description: clip(`${type.headline}. ${type.intro}`),
         index: true,
         jsonLd: [
@@ -218,7 +218,7 @@ export function seoFor(path: string): PageSeo {
 
     case 'precios':
       return {
-        title: `Precios desde ${PLANS[0].price} €/mes, ${TRIAL_LABEL.toLowerCase()} · Bipsy Business`,
+        title: `Precios desde ${PLANS[0].price} €/mes, ${TRIAL_LABEL.toLowerCase()} | Bipsy Business`,
         description: clip(
           PLANS.map((p) => `${p.name}, ${p.price} € al mes: ${p.tagline.replace(/\.$/, '').toLowerCase()}`).join('. ') +
             `. ${TRIAL_LABEL}, sin permanencia y con todo tu equipo incluido.`,
@@ -261,7 +261,7 @@ export function seoFor(path: string): PageSeo {
       const post = postBySlug(second);
       if (!post) break;
       return {
-        title: `${post.title} · Bipsy Business`,
+        title: `${post.title} | Bipsy Business`,
         description: clip(post.excerpt),
         index: true,
         type: 'article',
@@ -288,7 +288,7 @@ export function seoFor(path: string): PageSeo {
 
     case 'ayuda':
       return {
-        title: 'Centro de ayuda · Bipsy Business',
+        title: 'Centro de ayuda | Bipsy Business',
         description: clip('Respuestas a las dudas más frecuentes sobre Bipsy Business: alta, agenda, equipo, cobros, planes y cuenta.'),
         index: true,
       };
@@ -297,7 +297,7 @@ export function seoFor(path: string): PageSeo {
       const doc = ALL_LEGAL.find((entry) => entry.slug === second);
       if (!doc) break;
       return {
-        title: `${doc.title} · Bipsy Business`,
+        title: `${doc.title} | Bipsy Business`,
         description: clip(LEGAL_DESCRIPTIONS[doc.slug] ?? doc.title),
         index: true,
       };
@@ -305,7 +305,7 @@ export function seoFor(path: string): PageSeo {
   }
 
   // Unknown URL: the "not found" page
-  return { title: `Página no encontrada · ${SITE_NAME}`, description: '', index: false };
+  return { title: `Página no encontrada | ${SITE_NAME}`, description: '', index: false };
 }
 
 /** Every public path, for the sitemap (scripts/build-sitemap.mjs reads the same data). */
