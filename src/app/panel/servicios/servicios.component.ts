@@ -17,6 +17,7 @@ import { PnServiceHoursComponent } from './service-hours.component';
 import { BandsByDay, flattenBands, groupWindows, hhmm } from './service-hours';
 import { Pause, fitPause, pauseFits, suggestedPause } from './processing-time';
 import { ResourcesStore } from '../core/data/resources.store';
+import { message } from '../core/data/resource';
 import { ResourceUse } from '../core/api/models';
 import { SEGMENTS, warnOverbooked } from '../ajustes/recursos.component';
 
@@ -130,9 +131,9 @@ export class ServiciosComponent {
     variable: false,
     priceMax: null as number | null,
     priceMoment: 'ON_ARRIVAL' as VariablePriceMoment,
-    /** The pause inside the service (V139), or null without one. */
+    /** The pause inside the service (V140), or null without one. */
     pause: null as Pause | null,
-    /** What it uses of the business's resources (V140). */
+    /** What it uses of the business's resources (V141). */
     uses: [] as ResourceUse[],
     /** «Solo a ciertas horas»: off means «whenever the shop is open». */
     onlySomeHours: false,
@@ -151,6 +152,12 @@ export class ServiciosComponent {
 
   /** What the service used when opened: saving only touches it if it changed. */
   private initialUses: ResourceUse[] = [];
+  /**
+   * Whether `form.uses` came from loaded resources. If they could not be
+   * read, the list is empty only because it is unknown, and saving it would
+   * unlink every resource the service had: then the links are not sent.
+   */
+  private usesKnown = true;
 
   /** The inline «Nuevo recurso» form, or null while closed. */
   newResource: { name: string; quantity: number | null } | null = null;
@@ -236,6 +243,7 @@ export class ServiciosComponent {
       bands: {},
     };
     this.initialUses = [];
+    this.usesKnown = true;
     this.newResource = null;
     this.pendingPhoto = null;
     this.hoursError.set(null);
@@ -287,7 +295,14 @@ export class ServiciosComponent {
     }
   }
 
-  startEdit(service: ServiceResponse): void {
+  async startEdit(service: ServiceResponse): Promise<void> {
+    // What the service uses comes from the resources, which load on their
+    // own: opened before they arrive, the list would read as «none».
+    await this.resources.load();
+    const usesKnown = this.resources.list.isLoaded;
+    if (!usesKnown) {
+      this.toasts.error('No se han podido cargar los recursos: el servicio se guarda sin tocarlos.');
+    }
     const bands = groupWindows(service.timeWindows);
     this.form = {
       name: service.name,
@@ -306,11 +321,12 @@ export class ServiciosComponent {
         service.processingStartMinutes != null && service.processingMinutes != null
           ? { start: service.processingStartMinutes, minutes: service.processingMinutes }
           : null,
-      uses: this.resources.usesOf(service.id),
+      uses: usesKnown ? this.resources.usesOf(service.id) : [],
       onlySomeHours: (service.timeWindows?.length ?? 0) > 0,
       bands,
     };
     this.initialUses = this.form.uses.map((u) => ({ ...u }));
+    this.usesKnown = usesKnown;
     this.newResource = null;
     this.hoursError.set(null);
     this.surchargeError.set(null);
@@ -338,7 +354,7 @@ export class ServiciosComponent {
 
   /**
    * The pause only means something at the venue: at the customer's home the
-   * professional cannot see anyone else while the dye sets (V139).
+   * professional cannot see anyone else while the dye sets (V140).
    */
   get atVenue(): boolean {
     return !this.travels;
@@ -377,7 +393,7 @@ export class ServiciosComponent {
     return `Trabajas ${durationText(pause.start)}, pausa de ${durationText(pause.minutes)} y ${durationText(finish)} para terminar.`;
   }
 
-  // ----- Resources (V140) -----
+  // ----- Resources (V141) -----
 
   resourceName(id: number): string {
     const r = this.resources.byId(id);
@@ -423,6 +439,7 @@ export class ServiciosComponent {
 
   /** Saves what the service uses, if it changed, and warns about appointments that no longer fit. */
   private async saveUses(serviceId: number): Promise<void> {
+    if (!this.usesKnown) return;
     if (JSON.stringify(this.form.uses) === JSON.stringify(this.initialUses)) return;
     const touched = await this.resources.setForService(serviceId, this.form.uses);
     const over = touched.find((r) => (r.overbookedMoments ?? 0) > 0);
@@ -455,7 +472,7 @@ export class ServiciosComponent {
       return;
     }
     this.priceError.set(null);
-    // In a service with a pause, each resource is used in some part (V140).
+    // In a service with a pause, each resource is used in some part (V141).
     if (this.form.pause && this.form.uses.some((u) => !u.application && !u.processing && !u.finish)) {
       this.toasts.error('En un servicio con pausa, marca en qué parte se usa cada recurso.');
       return;
@@ -474,6 +491,7 @@ export class ServiciosComponent {
     }
     this.surchargeError.set(null);
     this.busy.set(true);
+    let wasNew = false;
     try {
       const payload = {
         name: this.form.name.trim(),
@@ -491,7 +509,7 @@ export class ServiciosComponent {
         ...(this.form.variable
           ? { priceType: 'VARIABLE' as const, priceMax: this.form.priceMax, variablePriceMoment: this.form.priceMoment }
           : { priceType: 'FIXED' as const }),
-        // V139. Only while the form shows it: hidden (a home service), the
+        // V140. Only while the form shows it: hidden (a home service), the
         // stored pause is left alone and applies again if it goes back to the venue.
         ...(this.atVenue
           ? this.form.pause
@@ -501,23 +519,29 @@ export class ServiciosComponent {
               : {}
           : {}),
       };
-      const current = this.editing();
+      let current = this.editing();
       if (current) {
         await this.store.update(current.id, payload);
-        await this.saveUses(current.id);
       } else {
-        const created = await this.store.create(payload);
-        await this.saveUses(created.id);
-        if (this.pendingPhoto) {
-          await this.api.upload(`/services/${created.id}/image`, this.pendingPhoto);
-          await this.store.services.reload();
-        }
+        current = await this.store.create(payload);
+        wasNew = true;
+        // From here on it is an edit: if what follows fails, saving again
+        // updates this service instead of creating a second one.
+        this.creating.set(false);
+        this.editing.set(current);
       }
-      this.pendingPhoto = null;
+      await this.saveUses(current.id);
+      if (this.pendingPhoto) {
+        await this.api.upload(`/services/${current.id}/image`, this.pendingPhoto);
+        this.pendingPhoto = null;
+        await this.store.services.reload();
+      }
       this.close();
-      this.toasts.show(current ? 'Servicio guardado' : 'Servicio creado');
-    } catch {
-      this.toasts.error('No se pudo guardar. Revisa tu conexión.');
+      this.toasts.show(wasNew ? 'Servicio creado' : 'Servicio guardado');
+    } catch (cause) {
+      // The server's reason when there is one (the pause, the interval…):
+      // «check your connection» sent people looking in the wrong place.
+      this.toasts.error(message(cause));
     } finally {
       this.busy.set(false);
     }

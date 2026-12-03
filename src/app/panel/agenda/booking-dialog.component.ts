@@ -29,7 +29,7 @@ import { PnDialogComponent } from '../ui/dialog.component';
 import { ConfirmService } from '../ui/confirm.service';
 import { askFinalPrice, bookingPriceLabel, needsPriceToConfirm } from './final-price';
 import { fitPause, pauseFits, suggestedPause } from '../servicios/processing-time';
-import { serverReason } from '../core/data/resource';
+import { serverReason, errorCode, RESOURCE_UNAVAILABLE } from '../core/data/resource';
 import { PnSwitchComponent } from '../ui/controls';
 import { ToastService } from '../ui/toast.service';
 import { pauseLabel } from '../core/agenda/pause';
@@ -73,7 +73,7 @@ export class BookingDialogComponent {
   readonly candidates = signal<{ id: number; name: string }[]>([]);
   readonly collecting = signal(false);
 
-  // ----- Ajustar tiempos (V140) -----
+  // ----- Ajustar tiempos (V141) -----
 
   /** The inline form to change this appointment's duration and pause, or null. */
   adjust: { duration: number; pause: { start: number; minutes: number } | null } | null = null;
@@ -151,7 +151,7 @@ export class BookingDialogComponent {
       const text = serverReason(cause) || 'No se han podido ajustar los tiempos.';
       this.busy.set(false);
       // A resource is missing and it is the owner: they can do it anyway.
-      if (!ignoreResources && this.auth.isBusiness() && text.includes('no queda ningún')) {
+      if (!ignoreResources && this.auth.isBusiness() && errorCode(cause) === RESOURCE_UNAVAILABLE) {
         const answer = await this.confirmService.ask({
           title: 'Falta un recurso',
           message: text,
@@ -192,7 +192,7 @@ export class BookingDialogComponent {
     return `${hhmm(toDate(this.booking.startDateTime))} – ${hhmm(toDate(this.booking.endDateTime))}`;
   }
 
-  /** «Pausa de 11:00 a 13:00», or null (V139). */
+  /** «Pausa de 11:00 a 13:00», or null (V140). */
   get pause(): string | null {
     return pauseLabel(this.booking);
   }
