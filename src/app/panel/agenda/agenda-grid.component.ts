@@ -44,7 +44,7 @@ interface Placed {
   forOther: boolean;
   /** Tan baja que solo cabe una línea: hora y nombre. */
   tight: boolean;
-  /** The pause (V139), as a band inside the card, in px from its top. */
+  /** The pause (V140), as a band inside the card, in px from its top. */
   pause: { top: number; height: number; label: string } | null;
   /**
    * Sits inside another appointment's pause, same professional: drawn on top
@@ -72,7 +72,7 @@ export interface GridSpot {
  * instead of stacking, because a barbershop reads «who is busy» from the
  * width.
  *
- * The exception is a pause (V139): highlights with the dye setting leave the
+ * The exception is a pause (V140): highlights with the dye setting leave the
  * professional free, and the haircut given meanwhile is drawn ON the pause,
  * indented, so the column reads as one person doing both.
  */

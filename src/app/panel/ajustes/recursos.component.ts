@@ -18,7 +18,7 @@ interface Use {
   finish: boolean;
 }
 
-/** The three parts of a service with a pause (V139), as the app names them. */
+/** The three parts of a service with a pause (V140), as the app names them. */
 export const SEGMENTS: { key: keyof Use; label: string }[] = [
   { key: 'application', label: 'Aplicación' },
   { key: 'processing', label: 'Pausa' },
@@ -27,7 +27,7 @@ export const SEGMENTS: { key: keyof Use; label: string }[] = [
 
 /**
  * `/panel/ajustes/recursos` — `resources/resources_screen.dart` and its form
- * (V140): basins, irons, rooms. What there is a limited number of and every
+ * (V141): basins, irons, rooms. What there is a limited number of and every
  * appointment of the team shares.
  *
  * They are COUNTED, not assigned: the business says how many there are and

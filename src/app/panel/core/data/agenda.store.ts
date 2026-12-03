@@ -238,7 +238,7 @@ export class AgendaStore {
   }
 
   /**
-   * Another duration and pause for ONE appointment (V140); the start does not
+   * Another duration and pause for ONE appointment (V141); the start does not
    * move. `pause` null = none. `ignoreResources` only works for the owner.
    */
   async adjustTimes(

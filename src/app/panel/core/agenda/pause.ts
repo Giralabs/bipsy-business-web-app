@@ -2,7 +2,7 @@ import { BookingResponse } from '../api/models';
 import { hhmm, toDate } from '../util/dates';
 
 /**
- * The pause of an appointment (V139): while the dye sets, the professional is
+ * The pause of an appointment (V140): while the dye sets, the professional is
  * free for someone else. Twin of `booking_pause.dart`.
  */
 export function hasPause(booking: BookingResponse): boolean {

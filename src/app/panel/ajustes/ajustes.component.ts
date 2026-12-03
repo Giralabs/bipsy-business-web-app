@@ -61,7 +61,7 @@ import { PlanNoticeComponent } from './plan-notice.component';
                 </span>
                 <span class="material-symbols-rounded pn-row__chev">arrow_forward_ios</span>
               </a>
-              <!-- Resources (V140), next to Cierre: both take hours off the
+              <!-- Resources (V141), next to Cierre: both take hours off the
                    agenda, and neither belongs to one person. -->
               <a class="pn-row" routerLink="/panel/ajustes/recursos">
                 <span class="material-symbols-rounded pn-row__icon">chair_alt</span>

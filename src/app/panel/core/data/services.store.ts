@@ -70,7 +70,7 @@ export class ServicesStore {
       priceType: payload.priceType ?? undefined,
       priceMax: payload.priceMax ?? undefined,
       variablePriceMoment: payload.variablePriceMoment ?? undefined,
-      // V139: absent = «leave it»; 0 removes the pause.
+      // V140: absent = «leave it»; 0 removes the pause.
       processingStartMinutes: payload.processingStartMinutes ?? undefined,
       processingMinutes: payload.processingMinutes ?? undefined,
     });

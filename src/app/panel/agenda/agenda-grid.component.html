@@ -45,7 +45,7 @@
           (click)="picked.emit(item.booking)"
           [attr.aria-label]="item.time + ' ' + item.who + ', ' + item.label + (item.atHome ? ', A domicilio' : '') + (item.pause ? ', ' + item.pause.label : '')"
         >
-          <!-- The pause (V139): the paper shows through, because the time is free. -->
+          <!-- The pause (V140): the paper shows through, because the time is free. -->
           @if (item.pause; as pause) {
             <span class="ev__pause" [style.top.px]="pause.top" [style.height.px]="pause.height" aria-hidden="true">
               <span class="ev__pause-label">Pausa</span>

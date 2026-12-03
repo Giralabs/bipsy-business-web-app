@@ -387,7 +387,7 @@ export class CreateBookingDialogComponent implements OnInit {
     this.error.set(null);
   }
 
-  /** Someone could take it, but a resource is missing (V140). */
+  /** Someone could take it, but a resource is missing (V141). */
   isBlocked(slot: AvailabilitySlot): boolean {
     return !slot.available && !!slot.blockedByResource && (slot.freeWithoutResource?.length ?? 0) > 0;
   }
@@ -429,7 +429,7 @@ export class CreateBookingDialogComponent implements OnInit {
       const response = await this.agenda.availability(serviceId, new Date(`${day}T00:00:00`), workerId);
       if (request !== this.slotsRequest) return;
       // Only the free ones: a taken slot is not an option — except one where
-      // just a resource is missing (V140), shown so the reason can be told.
+      // just a resource is missing (V141), shown so the reason can be told.
       // The times come as `HH:mm:ss` and are shown — and sent back — as `HH:mm`.
       const free = response.slots
         .filter((slot) => slot.available || this.isBlocked(slot))
@@ -470,7 +470,7 @@ export class CreateBookingDialogComponent implements OnInit {
         // Always explicit: with a service that does both, the server does not
         // decide for anyone and answers 400 without it.
         servicePlace: 'AT_BUSINESS',
-        // The owner chose it knowing the resource was missing (V140).
+        // The owner chose it knowing the resource was missing (V141).
         ...(slot.blockedByResource ? { ignoreResources: true } : {}),
       });
       this.toasts.show(

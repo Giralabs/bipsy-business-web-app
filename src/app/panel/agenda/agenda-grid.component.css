@@ -136,7 +136,7 @@
 .ev__marks { position: absolute; right: 7px; bottom: 5px; display: flex; gap: 4px; opacity: 0.55; }
 .ev__marks .material-symbols-rounded { font-size: 13px; }
 
-/* Con pausa (V139): el texto va arriba, en el rato de trabajo, y la pausa es
+/* Con pausa (V140): el texto va arriba, en el rato de trabajo, y la pausa es
    una franja con el papel de fondo, porque ese tiempo está libre. */
 .ev--pause { justify-content: flex-start; }
 .ev__pause {

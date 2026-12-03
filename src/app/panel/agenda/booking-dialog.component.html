@@ -47,7 +47,7 @@
         <span class="pn-row__value">{{ booking.workerName ?? 'Sin asignar' }}</span>
       </div>
 
-      <!-- The pause (V139): why the professional has another appointment then. -->
+      <!-- The pause (V140): why the professional has another appointment then. -->
       @if (pause; as text) {
         <div class="pn-row">
           <span class="material-symbols-rounded pn-row__icon">hourglass_bottom</span>
@@ -189,7 +189,7 @@
     </div>
   }
 
-  <!-- Ajustar tiempos (V140): otra duración y otra pausa para ESTA cita. La
+  <!-- Ajustar tiempos (V141): otra duración y otra pausa para ESTA cita. La
        hora de inicio no cambia y el servicio sigue igual para las siguientes. -->
   @if (canAdjust && !adjust) {
     <div class="bk-contact">

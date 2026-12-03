@@ -276,12 +276,12 @@ export interface BookingResponse {
    */
   variablePrice?: VariablePriceView | null;
   /**
-   * The appointment's pause (V139): the professional is free in between and
+   * The appointment's pause (V140): the professional is free in between and
    * may have another appointment then. Local time; null/absent = no pause.
    */
   processingStart?: string | null;
   processingEnd?: string | null;
-  /** V140: the business's interval, the step for adjusting its times. */
+  /** V141: the business's interval, the step for adjusting its times. */
   slotMinutes?: number;
   prepaidCents: number;
   /**
@@ -354,7 +354,7 @@ export interface CreateBookingForCustomerRequest {
   /** Null only if the service is offered one single way. */
   servicePlace?: BookingPlace | null;
   address?: BookingAddress | null;
-  /** V140: give it although a resource is missing. Owner only: 403 for a worker. */
+  /** V141: give it although a resource is missing. Owner only: 403 for a worker. */
   ignoreResources?: boolean | null;
 }
 
@@ -369,9 +369,9 @@ export interface AvailabilitySlot {
   available: boolean;
   reason?: string | null;
   availableWorkerIds?: number[] | null;
-  /** V140: the resource missing, when only a resource blocks it («Lavacabezas»). */
+  /** V141: the resource missing, when only a resource blocks it («Lavacabezas»). */
   blockedByResource?: string | null;
-  /** V140: who would take it if the resource were ignored (the owner can). */
+  /** V141: who would take it if the resource were ignored (the owner can). */
   freeWithoutResource?: number[] | null;
 }
 
@@ -501,7 +501,7 @@ export interface ServiceResponse {
   priceMax?: number | null;
   variablePriceMoment?: VariablePriceMoment | null;
   /**
-   * V139. A pause inside the service: from `processingStartMinutes` after the
+   * V140. A pause inside the service: from `processingStartMinutes` after the
    * start, the professional is free for `processingMinutes`. Both null = none.
    */
   processingStartMinutes?: number | null;
@@ -524,12 +524,12 @@ export interface ServicePayload {
   priceType?: 'FIXED' | 'VARIABLE';
   priceMax?: number | null;
   variablePriceMoment?: VariablePriceMoment | null;
-  /** V139. On update, absent = leave it; `processingMinutes: 0` = remove it. */
+  /** V140. On update, absent = leave it; `processingMinutes: 0` = remove it. */
   processingStartMinutes?: number | null;
   processingMinutes?: number | null;
 }
 
-// ----- RESOURCES (V140) --------------------------------------------------
+// ----- RESOURCES (V141) --------------------------------------------------
 
 /**
  * A service that uses a resource, and in which parts. A service without a

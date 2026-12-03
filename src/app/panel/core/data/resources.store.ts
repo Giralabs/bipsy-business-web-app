@@ -3,7 +3,7 @@ import { Api } from '../api/api';
 import { ResourcePayload, ResourceResponse, ResourceUse } from '../api/models';
 import { resource } from './resource';
 
-/** The business's resources (V140). Twin of `resources_providers.dart`. */
+/** The business's resources (V141). Twin of `resources_providers.dart`. */
 @Injectable({ providedIn: 'root' })
 export class ResourcesStore {
   private readonly api = inject(Api);

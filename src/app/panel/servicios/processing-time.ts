@@ -1,5 +1,5 @@
 /**
- * Where the pause of a service sits (V139). Twin of the static helpers of
+ * Where the pause of a service sits (V140). Twin of the static helpers of
  * `ProcessingTimeSection` in the app: same proposal, same way of making it fit
  * when the service gets shorter.
  */
