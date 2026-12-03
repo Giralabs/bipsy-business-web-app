@@ -93,6 +93,7 @@ export const BUSINESS_DESTINATIONS: Destination[] = [
   { label: 'Cancelaciones', hint: 'Ajustes', icon: 'event_busy', route: '/panel/ajustes/cancelaciones', keywords: 'penalización tarifa plantón tarjeta plazo' },
   { label: 'Cobros', hint: 'Ajustes', icon: 'payments', route: '/panel/ajustes/cobros', keywords: 'dinero pagos stripe iban tarjeta reservar confianza' },
   { label: 'Mi plan', hint: 'Tu ficha', icon: 'workspace_premium', route: '/panel/ajustes/suscripcion', keywords: 'suscripción precio factura' },
+  { label: 'Recursos', hint: 'Ajustes', icon: 'chair_alt', route: '/panel/ajustes/recursos', keywords: 'lavacabezas plancha cabina sillón máquina recurso equipo material' },
   { label: 'Cierre', hint: 'Ajustes', icon: 'event_busy', route: '/panel/ajustes/cierres', keywords: 'festivos vacaciones cerrado cierre no abrimos local días libres' },
   { label: 'Notificaciones', hint: 'Ajustes', icon: 'notifications', route: '/panel/ajustes/notificaciones', keywords: 'avisos' },
   { label: 'Tu cuenta', hint: 'Ajustes', icon: 'lock', route: '/panel/ajustes/cuenta', keywords: 'contraseña sesiones seguridad' },

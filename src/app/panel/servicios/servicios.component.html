@@ -68,6 +68,9 @@
                 @if (placeOf(service); as place) {
                   · {{ place }}
                 }
+                @if (hasPause(service)) {
+                  · Con pausa
+                }
               </span>
             </span>
           </button>
@@ -175,6 +178,121 @@
           }
         }
       </div>
+    </div>
+
+    <!-- Tiempo de pausa (V140): unas mechas en las que el tinte reposa y,
+         mientras, se atiende a otra persona. Lo mismo que la app
+         (`ProcessingTimeSection`). Solo en un servicio de local. -->
+    @if (atVenue) {
+      <div class="pn-fg">
+        <p class="pn-fg__head">Tiempo de pausa</p>
+        <div class="pn-fg__body">
+          <div class="pn-row">
+            <span class="pn-row__main">
+              <span class="pn-row__title">Tiempo de pausa</span>
+              <span class="pn-row__sub">
+                {{ form.pause
+                  ? 'Durante la pausa tu agenda queda libre para otras citas, también las que se reservan desde la app.'
+                  : pauseFits
+                    ? 'Si en medio hay un rato de espera, como un tinte que reposa, puedes atender a otra persona mientras tanto.'
+                    : 'El servicio es demasiado corto para tener una pausa.' }}
+              </span>
+            </span>
+            <pn-switch [checked]="!!form.pause" label="Tiempo de pausa" [disabled]="!form.pause && !pauseFits"
+                       (toggle)="setPause($event)" />
+          </div>
+          @if (form.pause; as pause) {
+            <div class="pn-fg__row">
+              <span class="pn-fg__label">Empieza a los</span>
+              <div class="sv-stepper">
+                <span class="sv-stepper__value pn-tabular">{{ durationText(pause.start) }}</span>
+                <button type="button" class="pn-icon-btn" aria-label="Empieza antes"
+                        [disabled]="!canBumpPause('start', -1)" (click)="bumpPause('start', -1)">
+                  <span class="material-symbols-rounded">remove</span>
+                </button>
+                <button type="button" class="pn-icon-btn" aria-label="Empieza después"
+                        [disabled]="!canBumpPause('start', 1)" (click)="bumpPause('start', 1)">
+                  <span class="material-symbols-rounded">add</span>
+                </button>
+              </div>
+            </div>
+            <div class="pn-fg__row">
+              <span class="pn-fg__label">Dura</span>
+              <div class="sv-stepper">
+                <span class="sv-stepper__value pn-tabular">{{ durationText(pause.minutes) }}</span>
+                <button type="button" class="pn-icon-btn" aria-label="Pausa más corta"
+                        [disabled]="!canBumpPause('minutes', -1)" (click)="bumpPause('minutes', -1)">
+                  <span class="material-symbols-rounded">remove</span>
+                </button>
+                <button type="button" class="pn-icon-btn" aria-label="Pausa más larga"
+                        [disabled]="!canBumpPause('minutes', 1)" (click)="bumpPause('minutes', 1)">
+                  <span class="material-symbols-rounded">add</span>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+        @if (form.pause; as pause) {
+          <p class="pn-fg__foot">{{ pauseSummary(pause) }}</p>
+        }
+      </div>
+    }
+
+    <!-- Recursos (V141): lavacabezas, planchas, cabinas. Lo mismo que la app
+         (`ServiceResourcesSection`): con pausa, cada uno dice en qué parte se usa. -->
+    <div class="pn-fg">
+      <p class="pn-fg__head">Recursos</p>
+      <div class="pn-fg__body">
+        @for (use of form.uses; track use.resourceId) {
+          <div class="pn-fg__row sv-res">
+            <span class="pn-fg__label">{{ resourceName(use.resourceId) }}</span>
+            @if (form.pause) {
+              <span class="sv-res__chips" role="group" aria-label="Se usa en">
+                @for (segment of segments; track segment.key) {
+                  <button type="button" class="pn-chip" [attr.aria-pressed]="use[segment.key]"
+                          (click)="flipSegment(use.resourceId, segment.key)">{{ segment.label }}</button>
+                }
+              </span>
+            }
+            <button type="button" class="pn-icon-btn pn-icon-btn--ghost" aria-label="Quitar" title="Quitar"
+                    (click)="removeResource(use.resourceId)">
+              <span class="material-symbols-rounded">close</span>
+            </button>
+          </div>
+        }
+        <div class="pn-fg__row sv-res__add">
+          @for (resource of freeResources; track resource.id) {
+            <button type="button" class="pn-chip" (click)="addResource(resource.id)">
+              <span class="material-symbols-rounded">add</span>{{ resource.name }}
+            </button>
+          }
+          @if (!newResource) {
+            <button type="button" class="pn-chip" (click)="newResource = { name: '', quantity: 1 }">
+              <span class="material-symbols-rounded">add</span>Nuevo recurso
+            </button>
+          }
+        </div>
+        @if (newResource) {
+          <label class="pn-fg__row">
+            <span class="pn-fg__label">Nombre</span>
+            <input class="pn-fg__input" type="text" name="resourceName" maxlength="80" placeholder="Lavacabezas"
+                   [(ngModel)]="newResource.name" />
+          </label>
+          <label class="pn-fg__row">
+            <span class="pn-fg__label">Cuántos hay</span>
+            <pn-number look="row" name="resourceQuantity" label="Cuántos hay" [min]="1" [max]="99" [step]="1"
+                       [(ngModel)]="newResource.quantity" />
+          </label>
+          <div class="pn-fg__row sv-res__add">
+            <button type="button" class="pn-btn pn-btn--secondary pn-btn--sm" (click)="newResource = null">Cancelar</button>
+            <button type="button" class="pn-btn pn-btn--primary pn-btn--sm" [disabled]="creatingResource()"
+                    (click)="createResource()">Crear y usar</button>
+          </div>
+        }
+      </div>
+      <p class="pn-fg__foot">
+        Por ejemplo, el lavacabezas para un lavado: así no se darán más citas a la vez de las que caben.
+      </p>
     </div>
 
     <!-- Dónde se presta ESTE servicio (`_PlaceField`). En la app es una hoja

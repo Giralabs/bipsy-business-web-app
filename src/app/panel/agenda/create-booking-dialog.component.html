@@ -170,13 +170,25 @@
               <div class="nb-slots">
                 @for (item of group.slots; track item.start) {
                   <button type="button" class="pn-chip nb-slot pn-tabular" [disabled]="busy()"
+                          [class.nb-slot--res]="isBlocked(item)"
+                          [attr.title]="isBlocked(item) ? 'Sin «' + item.blockedByResource + '» libre' : null"
+                          [attr.aria-label]="isBlocked(item) ? item.start + ', sin «' + item.blockedByResource + '» libre' : null"
                           [attr.aria-pressed]="slot()?.start === item.start" (click)="pickSlot(item)">
+                    @if (isBlocked(item)) {
+                      <span class="material-symbols-rounded">chair_alt</span>
+                    }
                     {{ item.start }}
                   </button>
                 }
               </div>
             } @empty {
               <p class="nb-slots__msg">Ese día no queda ningún hueco libre. Prueba con otro.</p>
+            }
+            @if (anyBlocked()) {
+              <p class="nb-slots__msg nb-slots__legend">
+                <span class="material-symbols-rounded">chair_alt</span>
+                Las horas con la silla tienen quien atienda, pero no queda un recurso libre. Tócala para ver cuál.
+              </p>
             }
           }
         }

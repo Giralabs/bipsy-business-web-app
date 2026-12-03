@@ -236,6 +236,26 @@ export class AgendaStore {
     await this.bookings.reload();
     return created;
   }
+
+  /**
+   * Another duration and pause for ONE appointment (V141); the start does not
+   * move. `pause` null = none. `ignoreResources` only works for the owner.
+   */
+  async adjustTimes(
+    bookingId: number,
+    durationMinutes: number,
+    pause: { start: number; minutes: number } | null,
+    ignoreResources = false,
+  ): Promise<BookingResponse> {
+    const saved = await this.api.put<BookingResponse>(`/businesses/me/bookings/${bookingId}/times`, {
+      durationMinutes,
+      processingStartMinutes: pause?.start ?? null,
+      processingMinutes: pause?.minutes ?? 0,
+      ...(ignoreResources ? { ignoreResources: true } : {}),
+    });
+    await this.bookings.reload();
+    return saved;
+  }
 }
 
 function byStart(a: BookingResponse, b: BookingResponse): number {

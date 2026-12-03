@@ -104,3 +104,9 @@
 @media (max-width: 600px) {
   .sv-surcharge { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Recursos (V141): el nombre, los tramos si hay pausa y quitar. */
+.sv-res { align-items: center; gap: 10px; }
+.sv-res .pn-fg__label { flex: 1; }
+.sv-res__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sv-res__add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

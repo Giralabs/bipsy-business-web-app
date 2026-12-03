@@ -61,6 +61,16 @@ import { PlanNoticeComponent } from './plan-notice.component';
                 </span>
                 <span class="material-symbols-rounded pn-row__chev">arrow_forward_ios</span>
               </a>
+              <!-- Resources (V141), next to Cierre: both take hours off the
+                   agenda, and neither belongs to one person. -->
+              <a class="pn-row" routerLink="/panel/ajustes/recursos">
+                <span class="material-symbols-rounded pn-row__icon">chair_alt</span>
+                <span class="pn-row__main">
+                  <span class="pn-row__title">Recursos</span>
+                  <span class="pn-row__sub">Lavacabezas, planchas, cabinas: cuántos tienes, para no dar más citas de las que caben.</span>
+                </span>
+                <span class="material-symbols-rounded pn-row__chev">arrow_forward_ios</span>
+              </a>
               <a class="pn-row" routerLink="/panel/ajustes/funcionalidades">
                 <span class="material-symbols-rounded pn-row__icon">tune</span>
                 <span class="pn-row__main">

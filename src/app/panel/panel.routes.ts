@@ -179,6 +179,11 @@ export const panelRoutes: Routes = [
         loadComponent: () => import('./ajustes/cobros.component').then((m) => m.CobrosComponent),
       },
       {
+        path: 'ajustes/recursos',
+        title: 'Recursos · Bipsy Business',
+        loadComponent: () => import('./ajustes/recursos.component').then((m) => m.RecursosComponent),
+      },
+      {
         path: 'ajustes/cierres',
         title: 'Cierre · Bipsy Business',
         loadComponent: () => import('./ajustes/cierres.component').then((m) => m.CierresComponent),

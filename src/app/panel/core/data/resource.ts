@@ -95,6 +95,18 @@ export function message(cause: unknown): string {
   return serverReason(cause) || 'Algo no ha ido bien.';
 }
 
+/**
+ * No free unit of a resource at that time (V141): `ResourceUnavailableException`
+ * in the backend. A code and not the text, so rewording the message cannot
+ * silently take the owner's «do it anyway» away.
+ */
+export const RESOURCE_UNAVAILABLE = 'RESOURCE_UNAVAILABLE';
+
+/** The `error` code of an error body (`SUBSCRIPTION_REQUIRED`, `RESOURCE_UNAVAILABLE`…), if any. */
+export function errorCode(cause: unknown): string | undefined {
+  return (cause as { error?: { error?: string } } | null)?.error?.error;
+}
+
 /** What the server says went wrong, if it said anything. */
 export function serverReason(cause: unknown): string | undefined {
   // A validation 400 says «Error de validacion» at the top and the real reason
